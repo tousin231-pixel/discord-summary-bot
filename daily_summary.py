@@ -20,7 +20,8 @@ import requests
 
 # コマンドライン引数
 parser = OptionParser()
-parser.add_option('--test',action='store_true',default=False)
+# True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿
+parser.add_option('--test',action='store_true',default=True)
 opts, args = parser.parse_args()
 
 # テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
