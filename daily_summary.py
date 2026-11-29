@@ -18,14 +18,16 @@ import requests
 # 1. 設定 & 定数管理
 # =========================================================
 
+# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
+TEST_MODE = False
+TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
+
 # コマンドライン引数
 parser = OptionParser()
 parser.add_option('--test',action='store_true',default=False)
+parser.add_option('--print-prompts',action='store_true',default=False)
 opts, args = parser.parse_args()
-
-# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
-TEST_MODE = opts.test
-TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
+TEST_MODE = TEST_MODE or opts.test
 
 # 環境変数
 if TEST_MODE:
@@ -1131,7 +1133,11 @@ Discordサーバー「足跡の化石」の先生たちに向けて
 """
 
     # 文字数の出力
-    print("お知らせ編", len(prompt_info), "要約編", len(prompt_chat))
+    if opts.print_prompts:
+        print('お知らせ編',prompt_info,sep='\n')
+        print('要約編',prompt_chat,sep='\n')
+    else:
+        print("お知らせ編", len(prompt_info), "要約編", len(prompt_chat))
 
     active_models = LIGHT_GEMINI_MODELS if TEST_MODE else HEAVY_GEMINI_MODELS
 

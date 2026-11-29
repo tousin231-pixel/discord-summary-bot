@@ -5,6 +5,8 @@ import random
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
+from optparse import OptionParser
+import tomllib
 
 from google import genai
 import requests
@@ -17,9 +19,22 @@ import requests
 TEST_MODE = False
 TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
 
+# コマンドライン引数
+parser = OptionParser()
+parser.add_option('--test',action='store_true',default=False)
+parser.add_option('--print-prompts',action='store_true',default=False)
+opts, args = parser.parse_args()
+TEST_MODE = TEST_MODE or opts.test
+
 # 環境変数
-DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+if TEST_MODE:
+    with open('secrets.toml','rb') as f:
+        secrets = tomllib.load(f)
+    DISCORD_BOT_TOKEN = secrets["DISCORD_BOT_TOKEN"]
+    GEMINI_API_KEY = secrets["GEMINI_API_KEY"]
+else:
+    DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
 # --- 調整可能なパラメータ・定数 ---
 # タイムアウト・リトライ設定
@@ -529,7 +544,11 @@ Discordサーバー「足跡の化石」のブルアカ雑談チャンネルの�
 **プラナ**: 「〜〜」
 """
 
-    print(f"[5/5] Gemini APIによる紹介文生成・投稿を開始します (文字数: {len(prompt)}文字)...", flush=True)
+    print(f"[5/5] Gemini APIによる紹介文生成・投稿を開始します", flush=True)
+    if opts.print_prompts:
+        print(f'プロンプト：\n{prompt}')
+    else:
+        print(f'プロンプト：{len(prompt)}文字')
     client = genai.Client(
         api_key=GEMINI_API_KEY,
         http_options={"timeout": GEMINI_HTTP_TIMEOUT_MS},
@@ -550,10 +569,4 @@ Discordサーバー「足跡の化石」のブルアカ雑談チャンネルの�
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as e:
-        print(
-            f"致命的エラー : {e}",
-            flush=True,
-        )
+    main()
