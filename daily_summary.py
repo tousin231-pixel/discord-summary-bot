@@ -23,7 +23,7 @@ parser = OptionParser()
 parser.add_option('--test',action='store_true',default=False)
 opts, args = parser.parse_args()
 
-# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
+# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿、コマンドライン引用時はopts.true）
 TEST_MODE = opts.true
 TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
 
