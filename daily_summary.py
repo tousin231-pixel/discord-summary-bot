@@ -41,7 +41,7 @@ GEMINI_API_KEY = secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY
 HTTP_TIMEOUT = (6.0, 20.0)
 GEMINI_HTTP_TIMEOUT_MS = 240000  # Geminiクライアントのタイムアウト (ミリ秒)
 GEMINI_TOTAL_TIMEOUT_SEC = 2400  # Gemini処理全体の制限時間 (秒)
-MAX_RETRIES_PER_MODEL = 8       # モデルごとの最大リトライ回数
+MAX_RETRIES_PER_MODEL = 3       # モデルごとの最大リトライ回数
 RETRY_WAIT_SEC = 15              # 503エラー時などのリトライ待機秒数
 RATE_LIMIT_WAIT_SEC = 20        # 429 RateLimit発生時の待機秒数
 
