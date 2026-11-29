@@ -20,11 +20,11 @@ import requests
 
 # コマンドライン引数
 parser = OptionParser()
-parser.add_option('--test',action='store_true',default=False)
+parser.add_option('--test', action='store_true', default=False)
 opts, args = parser.parse_args()
 
 # テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
-TEST_MODE = opts.true
+TEST_MODE = opts.test
 TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
 
 # 環境変数
