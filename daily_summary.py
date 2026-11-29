@@ -18,13 +18,16 @@ import requests
 # 1. 設定 & 定数管理
 # =========================================================
 
+# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
+TEST_MODE = True
+TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
+
 # コマンドライン引数
 parser = OptionParser()
-# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
-parser.add_option('--test', action='store_true', default=False)
+parser.add_option('--test',action='store_true',default=False)
+parser.add_option('--print-prompts',action='store_true',default=False)
 opts, args = parser.parse_args()
-TEST_MODE = opts.test
-TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
+TEST_MODE = TEST_MODE or opts.test
 
 # 環境変数
 if TEST_MODE:
@@ -64,7 +67,7 @@ DISCORD_HEADERS = {
 
 # Discord チャンネルID定義
 TARGET_CHANNEL_ID = "1552352658445181059"  # デイリー要約（本番）
-ACTIVE_TARGET_CHANNEL_ID = TEST_THREAD_ID if  else TARGET_CHANNEL_ID
+ACTIVE_TARGET_CHANNEL_ID = TEST_THREAD_ID if TEST_MODE else TARGET_CHANNEL_ID
 POLL_CHANNEL_ID = "1526389409841152150"    # 投票置き場
 FORUM_CHANNEL_ID = "1419978214394167296"   # フォーラム親ID
 TALK_CHANNEL_ID = "1376909055091671071"    # ブルアカ雑談 (リマインド用)
@@ -779,7 +782,7 @@ def generate_and_post(
         return summary_text
 
     if used_model and append_footer:
-        mode_label = " [TEST MODE]" if  else ""
+        mode_label = " [TEST MODE]" if TEST_MODE else ""
         summary_text += (
             f"\n\n"
             f"*※ この要約は "
@@ -888,7 +891,7 @@ def process_reminders(
             target_ch = TALK_CHANNEL_ID
             is_battle = False
 
-        if :
+        if TEST_MODE:
             target_ch = ACTIVE_TARGET_CHANNEL_ID
 
         matched_thread = None
@@ -1004,7 +1007,7 @@ Discordサーバー「足跡の化石」の{ch_label}の先生（メンバー）
 # =========================================================
 
 def main():
-    print(f"[1/6] 環境変数と初期設定のチェック... (={TEST_MODE}, 投稿先={ACTIVE_TARGET_CHANNEL_ID})", flush=True)
+    print(f"[1/6] 環境変数と初期設定のチェック... (TEST_MODE={TEST_MODE}, 投稿先={ACTIVE_TARGET_CHANNEL_ID})", flush=True)
     if not DISCORD_BOT_TOKEN or not GEMINI_API_KEY:
         print("❌ エラー: DISCORD_BOT_TOKEN または GEMINI_API_KEY が設定されていません。")
         return
@@ -1167,7 +1170,11 @@ Discordサーバー「足跡の化石」の先生たちに向けて
 """
 
     # 文字数の出力
-    print("お知らせ編", len(prompt_info), "要約編", len(prompt_chat))
+    if opts.print_prompts:
+        print('お知らせ編',prompt_info,sep='\n')
+        print('要約編',prompt_chat,sep='\n')
+    else:
+        print("お知らせ編", len(prompt_info), "要約編", len(prompt_chat))
 
     active_models = LIGHT_GEMINI_MODELS if TEST_MODE else HEAVY_GEMINI_MODELS
 
