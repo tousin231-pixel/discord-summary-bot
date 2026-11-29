@@ -215,8 +215,22 @@ def get_thread_recent_messages(thread_id: str, limit: int = THREAD_MESSAGE_LIMIT
             attachments = len(m.get("attachments", []))
             attach_info = f" [画像等{attachments}件添付]" if attachments > 0 else ""
 
-            if content or attach_info:
-                combined_text.append(f"・{author}: {content}{attach_info}")
+            # 埋め込み（Embed / メッセージリンク展開など）の抽出
+            embed_texts = []
+            for emb in m.get("embeds", []):
+                emb_author = emb.get("author", {}).get("name", "")
+                emb_title = emb.get("title", "")
+                emb_desc = emb.get("description", "").strip()
+                
+                # Jumpリンクなどの不要な末尾行を軽く整理したい場合はここで調整可能
+                parts = [p for p in [emb_author, emb_title, emb_desc] if p]
+                if parts:
+                    embed_texts.append(" / ".join(parts))
+
+            embed_info = f" [引用埋め込み: {' | '.join(embed_texts)}]" if embed_texts else ""
+
+            if content or attach_info or embed_info:
+                combined_text.append(f"・{author}: {content}{attach_info}{embed_info}")
 
         if combined_text:
             return "\n".join(combined_text)
