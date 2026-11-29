@@ -10,30 +10,43 @@ import xml.etree.ElementTree as ET
 DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
-TARGET_CHANNEL_ID = "1376909055091671071"
 FORUM_CHANNEL_ID = "1419978214394167296"
 
 # --- 調整可能なパラメータ・定数 ---
-HTTP_TIMEOUT = (6.0, 20.0)
-MAX_RETRIES_PER_MODEL = 3       # モデルごとの最大リトライ回数
-RETRY_WAIT_SEC = 5              # 503エラー時などのリトライ待機秒数
-RATE_LIMIT_WAIT_SEC = 10        # 429 RateLimit発生時の待機秒数
-GEMINI_HTTP_TIMEOUT_MS = 90000  # タイムアウト設定 (ミリ秒)
+FORCE_TEST_MODE = True  # ★ テスト時は True、本番運用時は False にする
 
-# モデルごとのリトライ設定（本命モデルを粘り強く試行する）
+PROD_TARGET_CHANNEL_ID = "1376909055091671071"  # 本番用：雑談チャンネル
+TEST_TARGET_CHANNEL_ID = "1575340316632944714"  # テスト用：作成済みフォーラムスレッド
+
+HTTP_TIMEOUT = (6.0, 20.0)
+GEMINI_HTTP_TIMEOUT_MS = 90000  # 高性能モデル向けにタイムアウトを90秒へ延長
+
+# 本命モデルを優先し、粘り強くリトライしてから軽量モデルへフォールバックする設定
 MODEL_CONFIGS = [
     {"name": "gemini-3.8-flash", "max_retries": 4, "base_wait": 6},
     {"name": "gemini-3.6-flash", "max_retries": 4, "base_wait": 6},
     {"name": "gemini-3.5-flash-lite", "max_retries": 2, "base_wait": 3},
 ]
 
+# 設定定数（0.25 = 25%の確率でニュース枠。テスト時の確率は main() 内で調整可能）
+NEWS_PROBABILITY = 0.25
+
+
+def is_test_mode() -> bool:
+    """テストモードかどうかを判別する（コード内フラグ または 環境変数 IS_TEST_MODE）"""
+    env_flag = os.environ.get("IS_TEST_MODE", "").strip().lower() in ("1", "true", "yes", "on")
+    return FORCE_TEST_MODE or env_flag
+
+
+def get_target_channel_id() -> str:
+    """テスト判定に応じて投稿先チャンネル／スレッドIDを返す"""
+    return TEST_TARGET_CHANNEL_ID if is_test_mode() else PROD_TARGET_CHANNEL_ID
+
+
 headers = {
     "Authorization": f"Bot {DISCORD_BOT_TOKEN}",
     "Content-Type": "application/json",
 }
-
-# 設定定数（0.25 = 25%の確率でニュース枠。テスト時は 1.0 にすると常にニュースになります）
-NEWS_PROBABILITY = 0.25
 
 
 def get_target_forum_threads():
@@ -152,24 +165,22 @@ def fetch_google_news_for_topic(query="ブルーアーカイブ"):
         items = root.findall(".//item")
 
         news_items = []
-        for item in items[:25]:  # 多めに25件ほど拾う
+        for item in items[:25]:
             title = item.find("title").text if item.find("title") is not None else ""
             pub_date = item.find("pubDate").text if item.find("pubDate") is not None else ""
             if title:
                 news_items.append(f"・{title} ({pub_date})")
 
         if news_items:
-            # 取得した全ニュースから、毎回ランダムに3〜5件だけを厳選して抽出する
-            sample_count = min(len(news_items), 4) # 最大4件をランダム抽出
+            sample_count = min(len(news_items), 4)
             selected_items = random.sample(news_items, sample_count)
-            
-            # ★ GitHubのログで「今回どのニュースが選ばれたか」を確認できるように出力
+
             print(f"  └ [Googleニュース選定] {len(news_items)}件中からランダムに {sample_count} 件を選出しました:", flush=True)
             for item in selected_items:
                 print(f"    {item}", flush=True)
 
             return "\n".join(selected_items)
-            
+
         return "直近の関連ニュースは見つかりませんでした。"
 
     except Exception as e:
@@ -221,9 +232,7 @@ def generate_content_with_fallback(client, prompt):
                 err = str(e)
                 if is_retryable_error(err):
                     if attempt < max_retries:
-                        # 指数バックオフ (base_wait * 2^(attempt-1)) + ランダムゆらぎ(0〜2秒)
                         wait_sec = base_wait * (2 ** (attempt - 1)) + random.uniform(0.5, 2.5)
-                        # 429レート制限の場合は少し長めに待機
                         if "429" in err or "RESOURCE_EXHAUSTED" in err:
                             wait_sec = max(wait_sec, 12.0)
 
@@ -241,7 +250,6 @@ def generate_content_with_fallback(client, prompt):
                         )
                         break
                 else:
-                    # 認証エラーや不正なモデル名など、リトライしても直らない致命的エラー
                     print(f"  └ ❌ 致命的エラー ({model_name}) : {e}", flush=True)
                     break
 
@@ -251,21 +259,28 @@ def generate_content_with_fallback(client, prompt):
 
 
 def main():
+    test_mode = is_test_mode()
+    target_channel_id = get_target_channel_id()
+    print(
+        f"=== 実行モード: {'🧪 テストモード' if test_mode else '🚀 本番モード'} "
+        f"(投稿先ID: {target_channel_id}) ===",
+        flush=True,
+    )
+
     threads, story_tag_ids, tag_id_to_name = get_target_forum_threads()
 
-    # ニュース枠を引くかどうかの判定（スレッド数に左右されない固定確率）
-    use_google_news = (random.random() < NEWS_PROBABILITY) or (not threads)
+    # テスト時はニュース枠も確認しやすいよう確率を 0.5 に設定（本番は NEWS_PROBABILITY を使用）
+    effective_news_prob = 0.5 if test_mode else NEWS_PROBABILITY
+    use_google_news = (random.random() < effective_news_prob) or (not threads)
     news_data = None
 
     if use_google_news:
         print("[3/4] 🎲 抽選結果：【Googleニュース連動枠】が選ばれました！", flush=True)
         news_data = fetch_google_news_for_topic()
 
-    # ニュース枠が選ばれた＆ニュース取得に成功した場合
     if use_google_news and news_data:
         corner_title = "📰 **【アロプラチャンネル！シャーレ外・最新トピック通信】**"
-        
-        # サーバー内の既存フォーラムスレッド一覧をテキスト化（ニュースとの照合・誘導用）
+
         if threads:
             thread_list_lines = [
                 f"・スレッド名: 「{th.get('name', '無題')}」 / リンク: <#{th['id']}>"
@@ -296,10 +311,11 @@ Discordサーバー「足跡の化石」のブルアカ雑談チャンネルの�
 2. 【トピックの選定と紹介】
    ・上記のニュース一覧から、先生たちが盛り上がりそうな明るい話題（リアルイベント、コラボカフェ、ポップアップショップ、ライブ、新グッズなど）を**1つだけ**選んで話題にしてください。
    ・複数詰め込まず、1つの話題を掘り下げてください。
-3. 【テンポと会話量】
+3. 【既存スレッドへの誘導ルール（重要）】
+   ・選んだニュースと**直接関連する**スレッド（同じイベント名・キャラ・コラボ等）が既存スレッド一覧にある場合のみ、そのスレッドリンク（<#ID>）を紹介してください。
+   ・関連が薄いスレッド（単なる雑談や無関係なガチャ報告など）しかない場合は、**無理に既存スレッドを紹介せず**、この雑談チャンネル内での感想を促して締めくくってください。
+4. 【テンポと会話量（重要）】
    ・1回の発言は【最大60〜80文字程度】に抑え、4〜6ターン（往復）程度でテンポよくまとめてください。
-4. 【既存スレッドへの誘導ルール】
-    ・選んだニュースと関連するスレッド（同じイベント名・キャラ・コラボ等）が既存スレッド一覧にある場合は、そのスレッドリンク（<#ID>）を紹介してもかまいません。
 
 ■ 絶対遵守事項（ファクトチェック）
 ・提供されたニュース見出しおよびスレッド一覧にある事実・IDのみを使用し、存在しないリンクや開催日程・場所などを勝手に捏造しないでください。
@@ -402,18 +418,18 @@ Discordサーバー「足跡の化石」のブルアカ雑談チャンネルの�
     print("[4/4] Gemini APIによる紹介文生成を開始します...", flush=True)
     client = genai.Client(api_key=GEMINI_API_KEY, http_options={"timeout": GEMINI_HTTP_TIMEOUT_MS})
 
-    # 堅牢なフォールバック付き関数で生成
     generated_text = generate_content_with_fallback(client, prompt)
 
     if generated_text:
         res = requests.post(
-            f"https://discord.com/api/v10/channels/{TARGET_CHANNEL_ID}/messages",
+            f"https://discord.com/api/v10/channels/{target_channel_id}/messages",
             headers=headers,
             json={"content": generated_text},
             timeout=10,
         )
         if res.status_code in [200, 201]:
-            print("🎉 正常に雑談チャンネルへ投稿完了しました！", flush=True)
+            mode_label = "【テスト投稿】" if test_mode else "【本番投稿】"
+            print(f"🎉 {mode_label} 正常に投稿完了しました！ (投稿先ID: {target_channel_id})", flush=True)
         else:
             print(f"⚠️ Discord投稿エラー: {res.status_code} - {res.text}", flush=True)
     else:
