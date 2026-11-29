@@ -9,6 +9,12 @@ name: Daily Discord Summary
 on:
   # scheduleトリガーはGASから呼び出すため削除またはコメントアウト
   workflow_dispatch: # 手動実行およびAPIからの外部トリガーを受け付ける
+    inputs:
+      test_mode:
+        description: 'テストモードで実行する（チェックを入れるとテストスレッドへ投稿）'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   summarize:
@@ -34,4 +40,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
         run: |
-          python daily_summary.py
+          if [ "${{ github.event.inputs.test_mode }}" == "true" ]; then
+            python daily_summary.py --test
+          else
+            python daily_summary.py
+          fi
