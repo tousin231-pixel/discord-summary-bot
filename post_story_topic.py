@@ -18,13 +18,13 @@ HTTP_TIMEOUT = (6.0, 20.0)
 MAX_RETRIES_PER_MODEL = 3       # モデルごとの最大リトライ回数
 RETRY_WAIT_SEC = 5              # 503エラー時などのリトライ待機秒数
 RATE_LIMIT_WAIT_SEC = 10        # 429 RateLimit発生時の待機秒数
-GEMINI_HTTP_TIMEOUT_MS = 60000  # タイムアウト設定 (ミリ秒)
+GEMINI_HTTP_TIMEOUT_MS = 90000  # タイムアウト設定 (ミリ秒)
 
-# 安定性の高い軽量モデル優先のリスト（503対策）
-FALLBACK_MODELS = [
-    "gemini-3.6-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
+# モデルごとのリトライ設定（本命モデルを粘り強く試行する）
+MODEL_CONFIGS = [
+    {"name": "gemini-3.8-flash", "max_retries": 4, "base_wait": 6},
+    {"name": "gemini-3.6-flash", "max_retries": 4, "base_wait": 6},
+    {"name": "gemini-3.5-flash-lite", "max_retries": 2, "base_wait": 3},
 ]
 
 headers = {
@@ -177,46 +177,75 @@ def fetch_google_news_for_topic(query="ブルーアーカイブ"):
         return None
 
 
+def is_retryable_error(err_str: str) -> bool:
+    """503混雑・504タイムアウト・429レート制限など一時的なエラーか判定する"""
+    retryable_keywords = [
+        "503", "UNAVAILABLE", "high demand", "overloaded",
+        "504", "DEADLINE_EXCEEDED", "timeout", "timed out",
+        "500", "502", "INTERNAL", "BAD_GATEWAY",
+        "429", "RESOURCE_EXHAUSTED",
+        "ConnectionError", "RemoteDisconnected",
+    ]
+    err_upper = err_str.upper()
+    return any(kw.upper() in err_upper for kw in retryable_keywords)
+
+
 def generate_content_with_fallback(client, prompt):
     """
-    daily_summary.pyと同等の堅牢なリトライ＆モデル切り替えロジック
+    本命モデルを指数バックオフ＋ジッターで粘り強くリトライし、
+    それでも失敗した場合のみ軽量モデルへフォールバックする
     """
-    for model_name in FALLBACK_MODELS:
-        print(f"🤖 モデル [{model_name}] で生成を試みます...", flush=True)
-        
-        for attempt in range(1, MAX_RETRIES_PER_MODEL + 1):
+    for cfg in MODEL_CONFIGS:
+        model_name = cfg["name"]
+        max_retries = cfg["max_retries"]
+        base_wait = cfg["base_wait"]
+
+        print(f"🤖 モデル [{model_name}] で生成を試みます (最大{max_retries}回)...", flush=True)
+
+        for attempt in range(1, max_retries + 1):
             try:
                 start = time.time()
                 response = client.models.generate_content(
                     model=model_name,
-                    contents=prompt
+                    contents=prompt,
                 )
-                
+
                 if response and response.text:
                     elapsed = time.time() - start
                     print(f"  └ ✅ 成功！ (モデル: {model_name}, 経過時間: {elapsed:.1f}秒)", flush=True)
                     return response.text
+                else:
+                    print(f"  └ ⚠️ 空のレスポンスを受信 [{model_name}] ({attempt}/{max_retries})", flush=True)
 
             except Exception as e:
                 err = str(e)
-                if "503" in err or "UNAVAILABLE" in err or "high demand" in err:
-                    if attempt < MAX_RETRIES_PER_MODEL:
-                        print(f"  └ ⚠️ 503混雑エラー検知 [{model_name}] → {RETRY_WAIT_SEC}秒後にリトライ ({attempt}/{MAX_RETRIES_PER_MODEL})", flush=True)
-                        time.sleep(RETRY_WAIT_SEC)
+                if is_retryable_error(err):
+                    if attempt < max_retries:
+                        # 指数バックオフ (base_wait * 2^(attempt-1)) + ランダムゆらぎ(0〜2秒)
+                        wait_sec = base_wait * (2 ** (attempt - 1)) + random.uniform(0.5, 2.5)
+                        # 429レート制限の場合は少し長めに待機
+                        if "429" in err or "RESOURCE_EXHAUSTED" in err:
+                            wait_sec = max(wait_sec, 12.0)
+
+                        print(
+                            f"  └ ⚠️ 一時エラー検知 [{model_name}] ({attempt}/{max_retries}) "
+                            f"→ {wait_sec:.1f}秒待機してリトライします | 詳細: {err[:120]}",
+                            flush=True,
+                        )
+                        time.sleep(wait_sec)
                         continue
                     else:
-                        print(f"  └ ⚠️ 503混雑エラー検知 [{model_name}] → 最大リトライ回数に達したため次モデルへ切替", flush=True)
+                        print(
+                            f"  └ ⚠️ [{model_name}] が最大リトライ回数({max_retries}回)に達しました。",
+                            flush=True,
+                        )
                         break
-                elif "429" in err or "RESOURCE_EXHAUSTED" in err:
-                    print(f"  └ ⚠️ RateLimit発生 [{model_name}] {RATE_LIMIT_WAIT_SEC}秒待機", flush=True)
-                    time.sleep(RATE_LIMIT_WAIT_SEC)
-                    continue
                 else:
-                    print(f"  └ ❌ 試行 {attempt}/{MAX_RETRIES_PER_MODEL} 失敗 ({model_name}) : {e}", flush=True)
-                    time.sleep(3)
+                    # 認証エラーや不正なモデル名など、リトライしても直らない致命的エラー
+                    print(f"  └ ❌ 致命的エラー ({model_name}) : {e}", flush=True)
                     break
 
-        print(f"🔄 [{model_name}] での生成に失敗したため、次のモデルへ切り替えます...", flush=True)
+        print(f"🔄 [{model_name}] での生成を断念し、次のモデルへ切り替えます...", flush=True)
 
     return None
 
@@ -267,8 +296,10 @@ Discordサーバー「足跡の化石」のブルアカ雑談チャンネルの�
 2. 【トピックの選定と紹介】
    ・上記のニュース一覧から、先生たちが盛り上がりそうな明るい話題（リアルイベント、コラボカフェ、ポップアップショップ、ライブ、新グッズなど）を**1つだけ**選んで話題にしてください。
    ・複数詰め込まず、1つの話題を掘り下げてください。
-3. 【テンポと会話量（重要）】
+3. 【テンポと会話量】
    ・1回の発言は【最大60〜80文字程度】に抑え、4〜6ターン（往復）程度でテンポよくまとめてください。
+4. 【既存スレッドへの誘導ルール】
+    ・選んだニュースと関連するスレッド（同じイベント名・キャラ・コラボ等）が既存スレッド一覧にある場合は、そのスレッドリンク（<#ID>）を紹介してもかまいません。
 
 ■ 絶対遵守事項（ファクトチェック）
 ・提供されたニュース見出しおよびスレッド一覧にある事実・IDのみを使用し、存在しないリンクや開催日程・場所などを勝手に捏造しないでください。
