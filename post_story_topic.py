@@ -26,15 +26,15 @@ parser.add_option('--print-prompts',action='store_true',default=False)
 opts, args = parser.parse_args()
 TEST_MODE = TEST_MODE or opts.test
 
-# 環境変数
-if TEST_MODE:
-    with open('secrets.toml','rb') as f:
+# 環境変数（環境変数が未設定で、ローカルに secrets.toml がある場合のみファイルから読み込む）
+DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+
+if (not DISCORD_BOT_TOKEN or not GEMINI_API_KEY) and os.path.exists("secrets.toml"):
+    with open("secrets.toml", "rb") as f:
         secrets = tomllib.load(f)
-    DISCORD_BOT_TOKEN = secrets["DISCORD_BOT_TOKEN"]
-    GEMINI_API_KEY = secrets["GEMINI_API_KEY"]
-else:
-    DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
-    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+    DISCORD_BOT_TOKEN = DISCORD_BOT_TOKEN or secrets.get("DISCORD_BOT_TOKEN")
+    GEMINI_API_KEY = GEMINI_API_KEY or secrets.get("GEMINI_API_KEY")
 
 # --- 調整可能なパラメータ・定数 ---
 # タイムアウト・リトライ設定
