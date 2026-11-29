@@ -1,68 +1,140 @@
+import builtins
+from datetime import datetime, timedelta, timezone
 import os
 import random
 import time
-from google import genai
-import requests
-import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
 
+from google import genai
+import requests
+
+# =========================================================
+# 1. 設定 & 定数管理
+# =========================================================
+
+# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
+TEST_MODE = True
+TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
+
+# 環境変数
 DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
-FORUM_CHANNEL_ID = "1419978214394167296"
-
 # --- 調整可能なパラメータ・定数 ---
-FORCE_TEST_MODE = True  # ★ テスト時は True、本番運用時は False にする
-
-PROD_TARGET_CHANNEL_ID = "1376909055091671071"  # 本番用：雑談チャンネル
-TEST_TARGET_CHANNEL_ID = "1575340316632944714"  # テスト用：作成済みフォーラムスレッド
-
+# タイムアウト・リトライ設定
 HTTP_TIMEOUT = (6.0, 20.0)
-GEMINI_HTTP_TIMEOUT_MS = 90000  # 高性能モデル向けにタイムアウトを90秒へ延長
+GEMINI_HTTP_TIMEOUT_MS = 240000  # Geminiクライアントのタイムアウト (ミリ秒)
+GEMINI_TOTAL_TIMEOUT_SEC = 2400  # Gemini処理全体の制限時間 (秒)
+MAX_RETRIES_PER_MODEL = 8        # モデルごとの最大リトライ回数
+RETRY_WAIT_SEC = 15              # 503エラー時などのリトライ待機秒数
+RATE_LIMIT_WAIT_SEC = 20         # 429 RateLimit発生時の待機秒数
 
-# 本命モデルを優先し、粘り強くリトライしてから軽量モデルへフォールバックする設定
-MODEL_CONFIGS = [
-    {"name": "gemini-3.8-flash", "max_retries": 4, "base_wait": 6},
-    {"name": "gemini-3.6-flash", "max_retries": 4, "base_wait": 6},
-    {"name": "gemini-3.5-flash-lite", "max_retries": 2, "base_wait": 3},
-]
+# Discordメッセージ・取得制限設定
+DISCORD_MAX_LENGTH = 1800        # Discordの文字制限（分割サイズ）
+THREAD_MESSAGE_LIMIT = 50        # スレッドメッセージ取得件数上限
+NEWS_PROBABILITY = 0.25          # 本番時のGoogleニュース枠確率（0.25 = 25%）
+TEST_NEWS_PROBABILITY = 0.50     # テスト時のGoogleニュース枠確率
 
-# 設定定数（0.25 = 25%の確率でニュース枠。テスト時の確率は main() 内で調整可能）
-NEWS_PROBABILITY = 0.25
+# 待機・スリープ設定 (秒)
+POST_SLEEP_SEC = 1               # Discord投稿時のインターバル
 
-
-def is_test_mode() -> bool:
-    """テストモードかどうかを判別する（コード内フラグ または 環境変数 IS_TEST_MODE）"""
-    env_flag = os.environ.get("IS_TEST_MODE", "").strip().lower() in ("1", "true", "yes", "on")
-    return FORCE_TEST_MODE or env_flag
-
-
-def get_target_channel_id() -> str:
-    """テスト判定に応じて投稿先チャンネル／スレッドIDを返す"""
-    return TEST_TARGET_CHANNEL_ID if is_test_mode() else PROD_TARGET_CHANNEL_ID
-
-
-headers = {
+# 共通ヘッダー
+DISCORD_HEADERS = {
     "Authorization": f"Bot {DISCORD_BOT_TOKEN}",
     "Content-Type": "application/json",
 }
 
+# Discord チャンネルID定義
+TARGET_CHANNEL_ID = "1376909055091671071"  # 本番用：ブルアカ雑談チャンネル
+ACTIVE_TARGET_CHANNEL_ID = TEST_THREAD_ID if TEST_MODE else TARGET_CHANNEL_ID
+FORUM_CHANNEL_ID = "1419978214394167296"   # フォーラム親ID
+
+# 軽量モデル優先
+LIGHT_GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.6-flash",
+]
+
+# しっかりしたモデル優先
+HEAVY_GEMINI_MODELS = [
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+]
+
+# タイムゾーン定義
+JST = timezone(timedelta(hours=9))
+
+
+# =========================================================
+# 2. 汎用ヘルパー関数
+# =========================================================
+
+def get_now_jst():
+    """現在時刻 (JST) を取得"""
+    return datetime.now(JST)
+
+
+def print(*args, **kwargs):
+    """printと同じ引数を受け取り、先頭に現在時刻(JST)を挿入して出力するラッパー関数"""
+    builtins.print(get_now_jst().strftime("[%H:%M:%S]"), end=" ")
+    builtins.print(*args, **kwargs)
+
+
+def fetch_discord_api(endpoint: str, method: str = "GET", payload: dict = None):
+    """Discord API呼び出しの共通化"""
+    url = f"https://discord.com/api/v10/{endpoint.lstrip('/')}"
+    try:
+        if method.upper() == "GET":
+            res = requests.get(url, headers=DISCORD_HEADERS, timeout=HTTP_TIMEOUT)
+        elif method.upper() == "POST":
+            res = requests.post(url, headers=DISCORD_HEADERS, json=payload, timeout=HTTP_TIMEOUT)
+        else:
+            raise ValueError(f"Unsupported HTTP method: {method}")
+
+        if res.status_code in [200, 201]:
+            return res.json()
+        print(f"⚠️ Discord API エラー [{res.status_code}]: {endpoint}", flush=True)
+        return None
+    except Exception as e:
+        print(f"⚠️ Discord API 通信例外 ({endpoint}): {e}", flush=True)
+        return None
+
+
+def safe_split_text(text: str, max_length: int = DISCORD_MAX_LENGTH) -> list[str]:
+    """Discordの文字制限を超えないよう安全にテキストを分割"""
+    lines = text.split("\n")
+    chunks = []
+    current_chunk = ""
+
+    for line in lines:
+        if len(current_chunk) + len(line) + 1 > max_length:
+            chunks.append(current_chunk.rstrip())
+            current_chunk = line + "\n"
+        else:
+            current_chunk += line + "\n"
+
+    if current_chunk.strip():
+        chunks.append(current_chunk.rstrip())
+
+    return chunks
+
+
+# =========================================================
+# 3. データ収集モジュール (Discord Forum, Google News)
+# =========================================================
 
 def get_target_forum_threads():
-    print("[1/4] フォーラムのタグ情報を取得中...", flush=True)
-    forum_res = requests.get(
-        f"https://discord.com/api/v10/channels/{FORUM_CHANNEL_ID}",
-        headers=headers,
-        timeout=10,
-    )
-    if forum_res.status_code != 200:
-        print(f"⚠️ フォーラム情報取得失敗: {forum_res.status_code}", flush=True)
+    print("[2/5] フォーラムのタグ情報を取得中...", flush=True)
+    forum_data = fetch_discord_api(f"channels/{FORUM_CHANNEL_ID}")
+    if not forum_data:
         return [], set(), {}
 
-    forum_data = forum_res.json()
     available_tags = forum_data.get("available_tags", [])
-
     tag_id_to_name = {}
     story_tag_ids = set()
     ba_tag_ids = set()
@@ -86,35 +158,25 @@ def get_target_forum_threads():
     guild_id = forum_data.get("guild_id")
     all_threads = []
 
-    print("[2/4] アクティブ＆アーカイブ済みスレッドを検索中...", flush=True)
+    print("[3/5] アクティブ＆アーカイブ済みスレッドを検索中...", flush=True)
 
     if guild_id:
-        active_res = requests.get(
-            f"https://discord.com/api/v10/guilds/{guild_id}/threads/active",
-            headers=headers,
-            timeout=10,
-        )
-        if active_res.status_code == 200:
-            threads = active_res.json().get("threads", [])
-            for th in threads:
+        active_data = fetch_discord_api(f"guilds/{guild_id}/threads/active")
+        if active_data:
+            for th in active_data.get("threads", []):
                 if th.get("parent_id") == FORUM_CHANNEL_ID:
                     all_threads.append(th)
 
-    archived_res = requests.get(
-        f"https://discord.com/api/v10/channels/{FORUM_CHANNEL_ID}/threads/archived/public",
-        headers=headers,
-        timeout=10,
-    )
-    if archived_res.status_code == 200:
-        archived_threads = archived_res.json().get("threads", [])
-        all_threads.extend(archived_threads)
+    archived_data = fetch_discord_api(f"channels/{FORUM_CHANNEL_ID}/threads/archived/public")
+    if archived_data:
+        all_threads.extend(archived_data.get("threads", []))
 
     matched_threads = []
     seen_ids = set()
 
     for th in all_threads:
         th_id = th.get("id")
-        if th_id in seen_ids:
+        if not th_id or th_id in seen_ids:
             continue
         seen_ids.add(th_id)
 
@@ -126,48 +188,55 @@ def get_target_forum_threads():
     return matched_threads, story_tag_ids, tag_id_to_name
 
 
-def get_thread_recent_messages(thread_id, limit=50):
+def get_thread_recent_messages(thread_id: str, limit: int = THREAD_MESSAGE_LIMIT) -> str:
     """スレッド内のメッセージを取得し、時系列順（古い順）に結合して返す"""
-    res = requests.get(
-        f"https://discord.com/api/v10/channels/{thread_id}/messages?limit={limit}",
-        headers=headers,
-        timeout=10,
-    )
-    if res.status_code == 200:
-        msgs = res.json()
-        if msgs:
-            msgs.reverse()
-            combined_text = []
-            for m in msgs:
-                author = m.get("author", {}).get("username", "メンバー")
-                content = m.get("content", "").strip()
-                attachments = len(m.get("attachments", []))
-                attach_info = f" [画像等{attachments}件添付]" if attachments > 0 else ""
+    msgs = fetch_discord_api(f"channels/{thread_id}/messages?limit={limit}")
+    if msgs:
+        msgs.reverse()
+        combined_text = []
+        for m in msgs:
+            author = m.get("author", {}).get("username", "メンバー")
+            content = m.get("content", "").strip()
+            attachments = len(m.get("attachments", []))
+            attach_info = f" [画像等{attachments}件添付]" if attachments > 0 else ""
 
-                if content or attach_info:
-                    combined_text.append(f"・{author}: {content}{attach_info}")
+            if content or attach_info:
+                combined_text.append(f"・{author}: {content}{attach_info}")
 
+        if combined_text:
             return "\n".join(combined_text)
     return "（投稿内容が取得できませんでした）"
 
 
-def fetch_google_news_for_topic(query="ブルーアーカイブ"):
+def fetch_google_news_for_topic(query: str = "ブルーアーカイブ") -> str | None:
     """GoogleニュースのRSSから最新記事を取得し、ランダムに数件だけを抽出して返す"""
     print(f"  └ [Googleニュース取得] 検索中: {query}", flush=True)
     encoded_query = urllib.parse.quote(query)
     rss_url = f"https://news.google.com/rss/search?q={encoded_query}&hl=ja&gl=JP&ceid=JP:ja"
-    req = urllib.request.Request(rss_url, headers={"User-Agent": "Mozilla/5.0"})
+    req_headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            " (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+        "Accept-Language": "ja,en-US;q=0.7,en;q=0.3",
+    }
 
     try:
-        with urllib.request.urlopen(req, timeout=10) as res:
-            xml_data = res.read()
-        root = ET.fromstring(xml_data)
+        res = requests.get(rss_url, headers=req_headers, timeout=HTTP_TIMEOUT)
+        if res.status_code != 200:
+            print(f"  ⚠️ [Googleニュース取得] ステータスコード異常 ({query}): {res.status_code}", flush=True)
+            return None
+
+        root = ET.fromstring(res.content)
         items = root.findall(".//item")
 
         news_items = []
         for item in items[:25]:
-            title = item.find("title").text if item.find("title") is not None else ""
-            pub_date = item.find("pubDate").text if item.find("pubDate") is not None else ""
+            title_elem = item.find("title")
+            pub_elem = item.find("pubDate")
+            title = (title_elem.text or "").strip() if title_elem is not None else ""
+            pub_date = (pub_elem.text or "").strip() if pub_elem is not None else ""
             if title:
                 news_items.append(f"・{title} ({pub_date})")
 
@@ -184,101 +253,146 @@ def fetch_google_news_for_topic(query="ブルーアーカイブ"):
         return "直近の関連ニュースは見つかりませんでした。"
 
     except Exception as e:
-        print(f"  └ ⚠️ Googleニュース取得失敗: {e}", flush=True)
+        print(f"  ⚠️ [Googleニュース取得エラー] ({query}): {e}", flush=True)
         return None
 
 
-def is_retryable_error(err_str: str) -> bool:
-    """503混雑・504タイムアウト・429レート制限など一時的なエラーか判定する"""
-    retryable_keywords = [
-        "503", "UNAVAILABLE", "high demand", "overloaded",
-        "504", "DEADLINE_EXCEEDED", "timeout", "timed out",
-        "500", "502", "INTERNAL", "BAD_GATEWAY",
-        "429", "RESOURCE_EXHAUSTED",
-        "ConnectionError", "RemoteDisconnected",
-    ]
-    err_upper = err_str.upper()
-    return any(kw.upper() in err_upper for kw in retryable_keywords)
+# =========================================================
+# 4. Gemini API 呼び出し & Discord投稿
+# =========================================================
 
+def generate_and_post(
+    client: genai.Client,
+    prompt_text: str,
+    target_ch_id: str,
+    part_title: str,
+    append_footer: bool = True,
+    timeout_sec: int = GEMINI_HTTP_TIMEOUT_MS // 1000,
+    models_list: list[str] = None,
+) -> str | None:
+    if models_list is None:
+        models_list = LIGHT_GEMINI_MODELS
 
-def generate_content_with_fallback(client, prompt):
-    """
-    本命モデルを指数バックオフ＋ジッターで粘り強くリトライし、
-    それでも失敗した場合のみ軽量モデルへフォールバックする
-    """
-    for cfg in MODEL_CONFIGS:
-        model_name = cfg["name"]
-        max_retries = cfg["max_retries"]
-        base_wait = cfg["base_wait"]
+    generated_text = None
+    used_model = None
+    gemini_start = time.time()
 
-        print(f"🤖 モデル [{model_name}] で生成を試みます (最大{max_retries}回)...", flush=True)
+    for model_name in models_list:
+        elapsed_total = time.time() - gemini_start
+        if elapsed_total > GEMINI_TOTAL_TIMEOUT_SEC:
+            print(f"❌ [{part_title}] Gemini処理全体タイムアウト", flush=True)
+            break
 
-        for attempt in range(1, max_retries + 1):
+        print(f"  └ [{part_title}] モデル試行中: {model_name}", flush=True)
+
+        model_success = False
+        for attempt in range(1, MAX_RETRIES_PER_MODEL + 1):
             try:
                 start = time.time()
+
                 response = client.models.generate_content(
                     model=model_name,
-                    contents=prompt,
+                    contents=prompt_text,
                 )
 
+                elapsed = time.time() - start
+
                 if response and response.text:
-                    elapsed = time.time() - start
-                    print(f"  └ ✅ 成功！ (モデル: {model_name}, 経過時間: {elapsed:.1f}秒)", flush=True)
-                    return response.text
+                    print(f"    └ 成功 ({elapsed:.1f}秒) [{model_name}]", flush=True)
+                    generated_text = response.text
+                    used_model = model_name
+                    model_success = True
+                    break
                 else:
-                    print(f"  └ ⚠️ 空のレスポンスを受信 [{model_name}] ({attempt}/{max_retries})", flush=True)
+                    print(f"    └ ⚠ 空のレスポンス受信 [{model_name}] 試行 {attempt}/{MAX_RETRIES_PER_MODEL}", flush=True)
 
             except Exception as e:
                 err = str(e)
-                if is_retryable_error(err):
-                    if attempt < max_retries:
-                        wait_sec = base_wait * (2 ** (attempt - 1)) + random.uniform(0.5, 2.5)
-                        if "429" in err or "RESOURCE_EXHAUSTED" in err:
-                            wait_sec = max(wait_sec, 12.0)
-
-                        print(
-                            f"  └ ⚠️ 一時エラー検知 [{model_name}] ({attempt}/{max_retries}) "
-                            f"→ {wait_sec:.1f}秒待機してリトライします | 詳細: {err[:120]}",
-                            flush=True,
-                        )
+                if "timeout" in err.lower() or "deadline" in err.lower() or "timed out" in err.lower():
+                    print(f"    └ ⚠ タイムアウト ({timeout_sec}秒超過) [{model_name}] 試行 {attempt}/{MAX_RETRIES_PER_MODEL}", flush=True)
+                elif "503" in err or "UNAVAILABLE" in err or "high demand" in err:
+                    if attempt < MAX_RETRIES_PER_MODEL:
+                        wait_sec = min(RETRY_WAIT_SEC * (2 ** (attempt - 1)), 60) + random.uniform(0, 2)
+                        print(f"    └ ⚠ 503混雑エラー検知 [{model_name}] → {wait_sec:.1f}秒後にリトライ ({attempt}/{MAX_RETRIES_PER_MODEL})", flush=True)
                         time.sleep(wait_sec)
                         continue
                     else:
-                        print(
-                            f"  └ ⚠️ [{model_name}] が最大リトライ回数({max_retries}回)に達しました。",
-                            flush=True,
-                        )
+                        print(f"    └ ⚠ 503混雑エラー検知 [{model_name}] → 最大リトライ回数に達したため次モデルへ切替", flush=True)
+                        break
+                elif "429" in err or "RESOURCE_EXHAUSTED" in err:
+                    if attempt < MAX_RETRIES_PER_MODEL:
+                        wait_sec = min(RATE_LIMIT_WAIT_SEC * (2 ** (attempt - 1)), 90) + random.uniform(0, 3)
+                        print(f"    └ ⚠ RateLimit発生 [{model_name}] → {wait_sec:.1f}秒後にリトライ ({attempt}/{MAX_RETRIES_PER_MODEL})", flush=True)
+                        time.sleep(wait_sec)
+                        continue
+                    else:
+                        print(f"    └ ⚠ RateLimit発生 [{model_name}] → 最大リトライ回数に達したため次モデルへ切替", flush=True)
                         break
                 else:
-                    print(f"  └ ❌ 致命的エラー ({model_name}) : {e}", flush=True)
-                    break
+                    print(f"    └ ❌ 試行 {attempt}/{MAX_RETRIES_PER_MODEL} 失敗 ({model_name}) : {e}", flush=True)
+                    time.sleep(3)
 
-        print(f"🔄 [{model_name}] での生成を断念し、次のモデルへ切り替えます...", flush=True)
+        if model_success:
+            break
 
-    return None
+    if not generated_text:
+        print(f"❌ [{part_title}] すべてのモデル・リトライで生成失敗", flush=True)
+        return None
 
+    if used_model and append_footer:
+        mode_label = " [TEST MODE]" if TEST_MODE else ""
+        generated_text += (
+            f"\n\n"
+            f"*※ このトピックは "
+            f"`{used_model}` "
+            f"で作成されました。{mode_label}*"
+        )
+
+    chunks = safe_split_text(
+        generated_text,
+        max_length=DISCORD_MAX_LENGTH,
+    )
+
+    for chunk in chunks:
+        result = fetch_discord_api(
+            f"channels/{target_ch_id}/messages",
+            method="POST",
+            payload={
+                "content": chunk,
+            },
+        )
+
+        if not result:
+            print("⚠ Discord投稿失敗", flush=True)
+
+        time.sleep(POST_SLEEP_SEC)
+
+    return generated_text
+
+
+# =========================================================
+# 5. メイン実行部
+# =========================================================
 
 def main():
-    test_mode = is_test_mode()
-    target_channel_id = get_target_channel_id()
-    print(
-        f"=== 実行モード: {'🧪 テストモード' if test_mode else '🚀 本番モード'} "
-        f"(投稿先ID: {target_channel_id}) ===",
-        flush=True,
-    )
+    print(f"[1/5] 環境変数と初期設定のチェック... (TEST_MODE={TEST_MODE}, 投稿先={ACTIVE_TARGET_CHANNEL_ID})", flush=True)
+    if not DISCORD_BOT_TOKEN or not GEMINI_API_KEY:
+        print("❌ エラー: DISCORD_BOT_TOKEN または GEMINI_API_KEY が設定されていません。", flush=True)
+        return
 
     threads, story_tag_ids, tag_id_to_name = get_target_forum_threads()
 
-    # テスト時はニュース枠も確認しやすいよう確率を 0.5 に設定（本番は NEWS_PROBABILITY を使用）
-    effective_news_prob = 0.5 if test_mode else NEWS_PROBABILITY
+    # テスト時はニュース枠も確認しやすいよう TEST_NEWS_PROBABILITY を使用
+    effective_news_prob = TEST_NEWS_PROBABILITY if TEST_MODE else NEWS_PROBABILITY
     use_google_news = (random.random() < effective_news_prob) or (not threads)
     news_data = None
 
     if use_google_news:
-        print("[3/4] 🎲 抽選結果：【Googleニュース連動枠】が選ばれました！", flush=True)
+        print("[4/5] 🎲 抽選結果：【Googleニュース連動枠】が選ばれました！", flush=True)
         news_data = fetch_google_news_for_topic()
 
     if use_google_news and news_data:
+        part_title = "ニュース連動トピック"
         corner_title = "📰 **【アロプラチャンネル！シャーレ外・最新トピック通信】**"
 
         if threads:
@@ -339,13 +453,14 @@ Discordサーバー「足跡の化石」のブルアカ雑談チャンネルの�
         applied_tags = set(selected_thread.get("applied_tags", []))
 
         is_story = bool(applied_tags & story_tag_ids)
+        part_title = "ストーリー発掘" if is_story else "過去ログ発掘"
 
         print(
-            f"[3/4] ピックアップした話題: 「{thread_name}」 (ストーリー属性: {is_story})",
+            f"[4/5] ピックアップした話題: 「{thread_name}」 (ストーリー属性: {is_story})",
             flush=True,
         )
 
-        thread_messages = get_thread_recent_messages(thread_id, limit=50)
+        thread_messages = get_thread_recent_messages(thread_id, limit=THREAD_MESSAGE_LIMIT)
 
         if is_story:
             corner_title = "📖 **【アロプラチャンネル！ストーリー思い出発掘コーナー】**"
@@ -414,27 +529,31 @@ Discordサーバー「足跡の化石」のブルアカ雑談チャンネルの�
 **プラナ**: 「〜〜」
 """
 
-    print(f"プロンプト文字数: {len(prompt)}文字", flush=True)
-    print("[4/4] Gemini APIによる紹介文生成を開始します...", flush=True)
-    client = genai.Client(api_key=GEMINI_API_KEY, http_options={"timeout": GEMINI_HTTP_TIMEOUT_MS})
+    print(f"[5/5] Gemini APIによる紹介文生成・投稿を開始します (文字数: {len(prompt)}文字)...", flush=True)
+    client = genai.Client(
+        api_key=GEMINI_API_KEY,
+        http_options={"timeout": GEMINI_HTTP_TIMEOUT_MS},
+    )
 
-    generated_text = generate_content_with_fallback(client, prompt)
+    active_models = LIGHT_GEMINI_MODELS if TEST_MODE else HEAVY_GEMINI_MODELS
 
-    if generated_text:
-        res = requests.post(
-            f"https://discord.com/api/v10/channels/{target_channel_id}/messages",
-            headers=headers,
-            json={"content": generated_text},
-            timeout=10,
-        )
-        if res.status_code in [200, 201]:
-            mode_label = "【テスト投稿】" if test_mode else "【本番投稿】"
-            print(f"🎉 {mode_label} 正常に投稿完了しました！ (投稿先ID: {target_channel_id})", flush=True)
-        else:
-            print(f"⚠️ Discord投稿エラー: {res.status_code} - {res.text}", flush=True)
-    else:
-        print("❌ 全てのモデルとリトライで生成に失敗しました。", flush=True)
+    result = generate_and_post(
+        client,
+        prompt,
+        ACTIVE_TARGET_CHANNEL_ID,
+        part_title,
+        models_list=active_models,
+    )
+
+    if result:
+        print("🎉 すべての処理が正常に完了しました！", flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        print(
+            f"致命的エラー : {e}",
+            flush=True,
+        )
