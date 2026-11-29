@@ -301,7 +301,8 @@ def get_bluearchive_game_events():
 
 def get_today_bluearchive_birthdays(csv_path="birthday.csv"):
     """CSVから本日誕生日の生徒を取得"""
-    target_bday_str = get_now_jst().strftime("%-m/%-d")
+    jst_now = get_now_jst()
+    target_bday_str = f'{jst_now.month}月{jst_now.day}日'
     print(f"[2/6] 誕生日データの確認中... (対象日付: '{target_bday_str}')", flush=True)
     birthday_students = []
     try:
@@ -970,7 +971,7 @@ def main():
     print("[2/6] Wikiイベント情報＆誕生日情報を取得中...", flush=True)
     now_jst = get_now_jst()
     weekday_str = "月火水木金土日"[now_jst.weekday()]
-    date_context = f"{now_jst.strftime('%Y年%-m月%-d日')}（{weekday_str}曜日）"
+    date_context = f"{now_jst.year}年{now_jst.month}月{now_jst.day}日（{weekday_str}曜日）"
 
     game_event_text, parsed_events_list = get_bluearchive_game_events()
     today_student_birthday = get_today_bluearchive_birthdays()
