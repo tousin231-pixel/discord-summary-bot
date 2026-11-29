@@ -208,19 +208,31 @@ def get_bluearchive_game_events():
     req_headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            " (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        )
+            " (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+        "Accept-Language": "ja,en-US;q=0.7,en;q=0.3",
+        "Referer": "https://bluearchive.wikiru.jp/",
     }
 
     try:
         response = requests.get(url, headers=req_headers, timeout=HTTP_TIMEOUT)
-        response.encoding = response.apparent_encoding
+        # wikiru.jp は EUC-JP や UTF-8 が混在することがあるため明示判定
+        if "euc-jp" in response.text.lower() or "charset=euc-jp" in response.headers.get("Content-Type", "").lower():
+            response.encoding = "euc-jp"
+        else:
+            response.encoding = response.apparent_encoding or "utf-8"
+
+        print(f"  └ [Wikiデバッグ] HTTP {response.status_code} / 文字コード: {response.encoding} / 本文長: {len(response.text)}", flush=True)
 
         if response.status_code != 200:
             print(f"⚠️ Wikiステータスコード異常: {response.status_code}", flush=True)
             return "現在特別なゲーム内お知らせはありません。", []
 
         soup = BeautifulSoup(response.text, "html.parser")
+        page_title = soup.title.get_text(strip=True) if soup.title else "タイトルなし"
+        print(f"  └ [Wikiデバッグ] ページタイトル: {page_title}", flush=True)
+
         today_dt = get_now_jst()
         now_year = today_dt.year
 
@@ -229,9 +241,16 @@ def get_bluearchive_game_events():
 
         start_heading = None
         for h in body_div.find_all(["h2", "h3", "h4", "p", "strong"]):
-            if "開催中のイベント" in h.get_text():
+            if "開催中" in h.get_text():
                 start_heading = h
+                print(f"  └ [Wikiデバッグ] 見出し検出: '{h.get_text(strip=True)}'", flush=True)
                 break
+
+        if not start_heading:
+            # 見出しが見つからない場合、ページ内の見出し一覧をログに出して構造を確認
+            headings = [h.get_text(strip=True) for h in body_div.find_all(["h2", "h3", "h4"])][:10]
+            print(f"  └ [Wikiデバッグ] '開催中'見出しなし。検出された見出し一覧: {headings}", flush=True)
+            print(f"  └ [Wikiデバッグ] 本文冒頭300文字: {body_div.get_text(' ', strip=True)[:300]}", flush=True)
 
         if start_heading:
             curr = start_heading
@@ -252,24 +271,26 @@ def get_bluearchive_game_events():
 
                 for item in items:
                     t = item.get_text(separator=" ", strip=True)
-                    if t and ("～" in t or "~" in t):
+                    if t and any(sep in t for sep in ["～", "~", "〜", "−", "-"]):
                         extracted_lines.append(t)
 
         if not extracted_lines:
             for tag in body_div.find_all(["tr", "li"]):
                 t = tag.get_text(separator=" ", strip=True)
-                if t and ("～" in t or "~" in t):
-                    if not any(k in t for k in ["過去", "終了", "2021", "2022", "2023"]):
+                if t and any(sep in t for sep in ["～", "~", "〜"]):
+                    if not any(k in t for k in ["過去", "終了", "2021", "2022", "2023", "2024"]):
                         extracted_lines.append(t)
 
         print(f"  └ [Wiki取得] 抽出行数: {len(extracted_lines)} 件", flush=True)
+        if extracted_lines:
+            print(f"  └ [Wikiデバッグ] 抽出サンプル(先頭2件): {extracted_lines[:2]}", flush=True)
 
         events_text_list = []
         parsed_events = []
         seen = set()
 
         date_pattern = re.compile(
-            r"(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})(?:\([^)]+\))?\s*(?:(\d{1,2}):(\d{2}))?[^～~]*?[～~]\s*(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})(?:\([^)]+\))?\s*(?:(\d{1,2}):(\d{2}))?"
+            r"(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})(?:\([^)]+\))?\s*(?:(\d{1,2}):(\d{2}))?[^～~〜]*?[～~〜]\s*(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})(?:\([^)]+\))?\s*(?:(\d{1,2}):(\d{2}))?"
         )
 
         for line in extracted_lines:
