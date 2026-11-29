@@ -5,11 +5,17 @@ on:
   # 毎日 日本時間 午前5:00（UTC 前日20:00）に自動実行
     #- cron: '11 20 * * *'
   workflow_dispatch: # 手動実行ボタン
+    inputs:
+      test_mode:
+        description: 'テストモードで実行（テスト用スレッドに投稿）'
+        required: false
+        default: true
+        type: boolean
 
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    # ↓ ジョブ全体のタイムアウトを10分に設定（ハング対策）
+    # ↓ ジョブ全体のタイムアウトを15分に設定（ハング対策）
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -29,4 +35,9 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python post_story_topic.py
+        run: |
+          if [ "${{ inputs.test_mode }}" == "true" ]; then
+            python post_story_topic.py --test
+          else
+            python post_story_topic.py
+          fi
