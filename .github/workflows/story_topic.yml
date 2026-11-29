@@ -9,7 +9,7 @@ on:
       test_mode:
         description: 'テストモードで実行（テスト用スレッドに投稿）'
         required: false
-        default: true
+        default: false
         type: boolean
 
 jobs:
