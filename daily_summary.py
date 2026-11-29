@@ -18,16 +18,14 @@ import requests
 # 1. 設定 & 定数管理
 # =========================================================
 
-# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
-TEST_MODE = True
-TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
-
 # コマンドライン引数
 parser = OptionParser()
 parser.add_option('--test',action='store_true',default=False)
-parser.add_option('--print-prompts',action='store_true',default=False)
 opts, args = parser.parse_args()
-TEST_MODE = TEST_MODE or opts.test
+
+# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
+TEST_MODE = opts.test
+TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
 
 # 環境変数
 if TEST_MODE:
@@ -177,28 +175,6 @@ def safe_split_text(text: str, max_length: int = DISCORD_MAX_LENGTH) -> list[str
         chunks.append(current_chunk.rstrip())
 
     return chunks
-
-def extract_message_text(msg: dict) -> str:
-    """通常本文(content)と埋め込み(embeds)の両方からテキストを抽出して結合する"""
-    parts = []
-    content = (msg.get("content") or "").strip()
-    if content:
-        parts.append(content)
-
-    for embed in msg.get("embeds", []):
-        author_name = (embed.get("author") or {}).get("name")
-        title = (embed.get("title") or "").strip()
-        desc = (embed.get("description") or "").strip()
-
-        # Expand等の末尾に付く「Jump」リンク行を削除
-        desc = re.sub(r"\n?Jump$", "", desc).strip()
-
-        embed_body = " / ".join(filter(None, [title, desc]))
-        if embed_body:
-            prefix = f"[埋め込み: {author_name}] " if author_name else "[埋め込み] "
-            parts.append(f"{prefix}{embed_body}")
-
-    return "\n".join(parts).strip()
 
 
 # =========================================================
@@ -454,10 +430,6 @@ def fetch_polls(guild_id: str, yesterday_utc: datetime):
 
 def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]:
     """通常チャンネルおよびフォーラムの過去24時間メッセージを収集し、それぞれ返す"""
-    # 自分自身のBot IDを取得（自Botの投稿だけを除外するため）
-    me = fetch_discord_api("users/@me")
-    self_bot_id = me.get("id") if me else None
-
     channel_data = {}
 
     for cat_name, channels in CHANNELS.items():
@@ -470,15 +442,9 @@ def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]
             ch_msgs = []
             for msg in reversed(messages):
                 msg_time = datetime.fromisoformat(msg["timestamp"])
-                author_info = msg.get("author", {})
-
-                # 自分のBotのメッセージのみ除外（Expand等の外部アプリ/Botは収集対象にする）
-                if self_bot_id and author_info.get("id") == self_bot_id:
-                    continue
-
-                if msg_time >= yesterday_utc:
-                    author = author_info.get("username", "Unknown")
-                    content = extract_message_text(msg)
+                if msg_time >= yesterday_utc and not msg.get("author", {}).get("bot", False):
+                    author = msg.get("author", {}).get("username", "Unknown")
+                    content = msg.get("content", "")
 
                     if content:
                         msg_jst = msg_time.astimezone(JST)
@@ -488,7 +454,7 @@ def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]
                         ref_msg = msg.get("referenced_message")
                         if ref_msg:
                             ref_author = ref_msg.get("author", {}).get("username", "Unknown")
-                            ref_content = extract_message_text(ref_msg)
+                            ref_content = ref_msg.get("content", "")
                             ref_snippet = (ref_content[:20] + "...") if len(ref_content) > 20 else ref_content
                             ref_info = f" (↩️ {ref_author}の「{ref_snippet}」への返信)"
 
@@ -544,14 +510,9 @@ def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]
                     th_msgs = []
                     for msg in reversed(msg_data):
                         msg_time = datetime.fromisoformat(msg["timestamp"])
-                        author_info = msg.get("author", {})
-
-                        if self_bot_id and author_info.get("id") == self_bot_id:
-                            continue
-
-                        if msg_time >= yesterday_utc:
-                            author = author_info.get("username", "Unknown")
-                            content = extract_message_text(msg)
+                        if msg_time >= yesterday_utc and not msg.get("author", {}).get("bot", False):
+                            author = msg.get("author", {}).get("username", "Unknown")
+                            content = msg.get("content", "")
                             if content:
                                 th_msgs.append(f"{author}: {content}")
 
@@ -1170,11 +1131,7 @@ Discordサーバー「足跡の化石」の先生たちに向けて
 """
 
     # 文字数の出力
-    if opts.print_prompts:
-        print('お知らせ編',prompt_info,sep='\n')
-        print('要約編',prompt_chat,sep='\n')
-    else:
-        print("お知らせ編", len(prompt_info), "要約編", len(prompt_chat))
+    print("お知らせ編", len(prompt_info), "要約編", len(prompt_chat))
 
     active_models = LIGHT_GEMINI_MODELS if TEST_MODE else HEAVY_GEMINI_MODELS
 
