@@ -1140,10 +1140,4 @@ Discordサーバー「足跡の化石」の先生たちに向けて
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as e:
-        print(
-            f"致命的エラー : {e}",
-            flush=True,
-        )
+    main()
