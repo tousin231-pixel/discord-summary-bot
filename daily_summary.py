@@ -7,6 +7,8 @@ import re
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
+from optparse import OptionParser
+import tomllib
 
 from bs4 import BeautifulSoup
 from google import genai
@@ -16,13 +18,24 @@ import requests
 # 1. 設定 & 定数管理
 # =========================================================
 
+# コマンドライン引数
+parser = OptionParser()
+parser.add_option('--test',action='store_true',default=False)
+opts, args = parser.parse_args()
+
 # テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿）
-TEST_MODE = False
+TEST_MODE = opts.test
 TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
 
 # 環境変数
-DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+if TEST_MODE:
+    with open('secrets.toml','rb') as f:
+        secrets = tomllib.load(f)
+    DISCORD_BOT_TOKEN = secrets["DISCORD_BOT_TOKEN"]
+    GEMINI_API_KEY = secrets["GEMINI_API_KEY"]
+else:
+    DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 
 # --- 調整可能なパラメータ・定数 ---
 # タイムアウト・リトライ設定
