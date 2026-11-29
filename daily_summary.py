@@ -27,15 +27,14 @@ opts, args = parser.parse_args()
 TEST_MODE = opts.test
 TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
 
-# 環境変数（ローカルに secrets.toml があれば読み込み、GitHub Actions上では環境変数を使う）
+# 環境変数（secrets.toml に値が書かれていればそちらを使い、空または無ければ環境変数を使う）
+secrets = {}
 if os.path.exists('secrets.toml'):
     with open('secrets.toml', 'rb') as f:
         secrets = tomllib.load(f)
-    DISCORD_BOT_TOKEN = secrets["DISCORD_BOT_TOKEN"]
-    GEMINI_API_KEY = secrets["GEMINI_API_KEY"]
-else:
-    DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN")
-    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+
+DISCORD_BOT_TOKEN = secrets.get("DISCORD_BOT_TOKEN") or os.environ.get("DISCORD_BOT_TOKEN")
+GEMINI_API_KEY = secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
     
 # --- 調整可能なパラメータ・定数 ---
 # タイムアウト・リトライ設定
