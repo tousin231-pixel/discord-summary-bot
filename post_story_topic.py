@@ -41,8 +41,8 @@ if (not DISCORD_BOT_TOKEN or not GEMINI_API_KEY) and os.path.exists("secrets.tom
 HTTP_TIMEOUT = (6.0, 20.0)
 GEMINI_HTTP_TIMEOUT_MS = 240000  # Geminiクライアントのタイムアウト (ミリ秒)
 GEMINI_TOTAL_TIMEOUT_SEC = 2400  # Gemini処理全体の制限時間 (秒)
-MAX_RETRIES_PER_MODEL = 8        # モデルごとの最大リトライ回数
-RETRY_WAIT_SEC = 15              # 503エラー時などのリトライ待機秒数
+MAX_RETRIES_PER_MODEL = 4        # モデルごとの最大リトライ回数
+RETRY_WAIT_SEC = 5              # 503エラー時などのリトライ待機秒数
 RATE_LIMIT_WAIT_SEC = 20         # 429 RateLimit発生時の待機秒数
 
 # Discordメッセージ・取得制限設定
