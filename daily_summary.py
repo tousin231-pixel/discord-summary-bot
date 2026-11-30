@@ -1,6 +1,7 @@
 import builtins
 import csv
 from datetime import datetime, timedelta, timezone, UTC
+import json
 import os
 import random
 import re
@@ -10,24 +11,21 @@ import xml.etree.ElementTree as ET
 from optparse import OptionParser
 import tomllib
 
-from bs4 import BeautifulSoup
 from google import genai
+from PIL import Image, ImageDraw, ImageFont
 import requests
 
 # =========================================================
 # 1. 設定 & 定数管理
 # =========================================================
 
-# コマンドライン引数
 parser = OptionParser()
-parser.add_option('--test',action='store_true',default=False)
+parser.add_option('--test', action='store_true', default=False)
 opts, args = parser.parse_args()
 
-# テストモード切替（True: テスト用フォーラムスレッドに投稿 / False: 本番チャンネルに投稿、コマンドライン引用時はopts.test）
 TEST_MODE = opts.test
 TEST_THREAD_ID = "1575340316632944714"  # テスト用フォーラムスレッドID
 
-# 環境変数（secrets.toml に値が書かれていればそちらを使い、空または無ければ環境変数を使う）
 secrets = {}
 if os.path.exists('secrets.toml'):
     with open('secrets.toml', 'rb') as f:
@@ -35,34 +33,31 @@ if os.path.exists('secrets.toml'):
 
 DISCORD_BOT_TOKEN = secrets.get("DISCORD_BOT_TOKEN") or os.environ.get("DISCORD_BOT_TOKEN")
 GEMINI_API_KEY = secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
-    
+
 # --- 調整可能なパラメータ・定数 ---
-# タイムアウト・リトライ設定
 HTTP_TIMEOUT = (6.0, 20.0)
-GEMINI_HTTP_TIMEOUT_MS = 240000  # Geminiクライアントのタイムアウト (ミリ秒)
-GEMINI_TOTAL_TIMEOUT_SEC = 2400  # Gemini処理全体の制限時間 (秒)
-MAX_RETRIES_PER_MODEL = 3       # モデルごとの最大リトライ回数
-RETRY_WAIT_SEC = 15              # 503エラー時などのリトライ待機秒数
-RATE_LIMIT_WAIT_SEC = 20        # 429 RateLimit発生時の待機秒数
+GEMINI_HTTP_TIMEOUT_MS = 240000
+GEMINI_TOTAL_TIMEOUT_SEC = 2400
+MAX_RETRIES_PER_MODEL = 3
+RETRY_WAIT_SEC = 15
+RATE_LIMIT_WAIT_SEC = 20
 
-# Discordメッセージ・取得制限設定
-DISCORD_MAX_LENGTH = 1800       # Discordの文字制限（分割サイズ）※ディスコードに一度にかける文字数は2000文字
-POLL_FETCH_LIMIT = 50           # 投票メッセージ取得件数上限（お知らせ編）
-CHANNEL_MESSAGE_LIMIT = 100     # 通常チャンネルメッセージ取得件数上限（要約編）※ディスコードAPIが取得するログの上限が100
-THREAD_MESSAGE_LIMIT = 100       # スレッドメッセージ取得件数上限（要約編）※ディスコードAPIが取得するログの上限が100
-WIKI_EVENT_DISPLAY_LIMIT = 12   # 表示するWikiイベントの最大件数
+DISCORD_MAX_LENGTH = 1800
+POLL_FETCH_LIMIT = 50
+CHANNEL_MESSAGE_LIMIT = 100
+THREAD_MESSAGE_LIMIT = 100
 
-# 待機・スリープ設定 (秒)
-POST_SLEEP_SEC = 1              # Discord投稿時のインターバル
-BETWEEN_MESSAGES_SLEEP_SEC = 2  # 1便目・2便目送信間のインターバル
+POST_SLEEP_SEC = 1
+BETWEEN_MESSAGES_SLEEP_SEC = 2
 
-# 共通ヘッダー
+CLEAN_SUMMARY_JSON_PATH = "data/ba_clean_summary.json"
+TIMELINE_IMAGE_PATH = "ba_timeline.png"
+
 DISCORD_HEADERS = {
     "Authorization": f"Bot {DISCORD_BOT_TOKEN}",
     "Content-Type": "application/json",
 }
 
-# Discord チャンネルID定義
 TARGET_CHANNEL_ID = "1552352658445181059"  # デイリー要約（本番）
 ACTIVE_TARGET_CHANNEL_ID = TEST_THREAD_ID if TEST_MODE else TARGET_CHANNEL_ID
 POLL_CHANNEL_ID = "1526389409841152150"    # 投票置き場
@@ -70,7 +65,6 @@ FORUM_CHANNEL_ID = "1419978214394167296"   # フォーラム親ID
 TALK_CHANNEL_ID = "1376909055091671071"    # ブルアカ雑談 (リマインド用)
 BATTLE_CHANNEL_ID = "1379058754716307516"  # 総力戦・バトル系 (リマインド用)
 
-# 収集対象のカテゴリ・チャンネル定義
 CHANNELS = {
     "シャーレ談話室": {
         "1376909055091671071": "ブルアカ雑談",
@@ -89,14 +83,12 @@ CHANNELS = {
     },
 }
 
-# 軽量モデル優先
 LIGHT_GEMINI_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
     "gemini-3.6-flash",
 ]
 
-# しっかりしたモデル優先
 HEAVY_GEMINI_MODELS = [
     "gemini-4-hydrogen",
     "gemini-3.8-flash",
@@ -105,9 +97,6 @@ HEAVY_GEMINI_MODELS = [
     "gemini-3.1-flash-lite",
 ]
 
-# ["gemini-3.8-flash",]が桁違いに重いみたいなので注意
-
-# ランダムなテーマを設定
 greeting_themes = [
     "曜日の感覚（月曜の気合い、水曜の折り返し、金曜のワクワク感など）に触れる",
     "旬の食べ物や飲み物（温かいココア、焼き芋、季節のスイーツなど）を話題にする",
@@ -121,44 +110,70 @@ greeting_themes = [
 selected_theme = random.choice(greeting_themes)
 print(f"  └ [朝のテーマ選定] {selected_theme}", flush=True)
 
-
-# タイムゾーン定義
 JST = timezone(timedelta(hours=9))
+
 
 # =========================================================
 # 2. 汎用ヘルパー関数
 # =========================================================
 
 def get_now_jst():
-    """現在時刻 (JST) を取得"""
     return datetime.now(JST)
 
+
 def print(*args, **kwargs):
-    """printと同じ引数を受け取り、先頭に現在時刻(JST)を挿入して出力するラッパー関数"""
     builtins.print(get_now_jst().strftime("[%H:%M:%S]"), end=" ")
     builtins.print(*args, **kwargs)
 
-def fetch_discord_api(endpoint: str, method: str = "GET", payload: dict = None):
-    """Discord API呼び出しの共通化"""
+
+def fetch_discord_api(
+    endpoint: str,
+    method: str = "GET",
+    payload: dict = None,
+    file_path: str = None,
+):
+    """Discord API呼び出し（JSON送信および画像ファイル添付マルチパート送信に対応）"""
     url = f"https://discord.com/api/v10/{endpoint.lstrip('/')}"
     try:
         if method.upper() == "GET":
             res = requests.get(url, headers=DISCORD_HEADERS, timeout=HTTP_TIMEOUT)
         elif method.upper() == "POST":
-            res = requests.post(url, headers=DISCORD_HEADERS, json=payload, timeout=HTTP_TIMEOUT)
+            if file_path and os.path.exists(file_path):
+                auth_header = {"Authorization": f"Bot {DISCORD_BOT_TOKEN}"}
+                with open(file_path, "rb") as f:
+                    files = {
+                        "file": (os.path.basename(file_path), f, "image/png"),
+                    }
+                    data = {
+                        "payload_json": json.dumps(payload or {}, ensure_ascii=False)
+                    }
+                    res = requests.post(
+                        url,
+                        headers=auth_header,
+                        data=data,
+                        files=files,
+                        timeout=HTTP_TIMEOUT,
+                    )
+            else:
+                res = requests.post(
+                    url,
+                    headers=DISCORD_HEADERS,
+                    json=payload,
+                    timeout=HTTP_TIMEOUT,
+                )
         else:
             raise ValueError(f"Unsupported HTTP method: {method}")
 
         if res.status_code in [200, 201]:
             return res.json()
-        print(f"⚠️ Discord API エラー [{res.status_code}]: {endpoint}", flush=True)
+        print(f"⚠️ Discord API エラー [{res.status_code}]: {endpoint} - {res.text[:150]}", flush=True)
         return None
     except Exception as e:
         print(f"⚠️ Discord API 通信例外 ({endpoint}): {e}", flush=True)
         return None
 
+
 def safe_split_text(text: str, max_length: int = DISCORD_MAX_LENGTH) -> list[str]:
-    """Discordの文字制限を超えないよう安全にテキストを分割"""
     lines = text.split("\n")
     chunks = []
     current_chunk = ""
@@ -175,8 +190,8 @@ def safe_split_text(text: str, max_length: int = DISCORD_MAX_LENGTH) -> list[str
 
     return chunks
 
+
 def extract_message_text(msg: dict) -> str:
-    """通常本文(content)と埋め込み(embeds)の両方からテキストを抽出して結合する"""
     parts = []
     content = (msg.get("content") or "").strip()
     if content:
@@ -186,8 +201,6 @@ def extract_message_text(msg: dict) -> str:
         author_name = (embed.get("author") or {}).get("name")
         title = (embed.get("title") or "").strip()
         desc = (embed.get("description") or "").strip()
-
-        # Expand等の末尾に付く「Jump」リンク行を削除
         desc = re.sub(r"\n?Jump$", "", desc).strip()
 
         embed_body = " / ".join(filter(None, [title, desc]))
@@ -199,163 +212,349 @@ def extract_message_text(msg: dict) -> str:
 
 
 # =========================================================
-# 3. データ収集モジュール (Wiki, CSV, Discord, News)
+# 3. 精査済みJSON読込 & タイムライン画像生成モジュール
 # =========================================================
 
-def get_bluearchive_game_events():
-    """Wikiから最新イベント情報を取得"""
-    url = "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
-    req_headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            " (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        ),
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-        "Accept-Language": "ja,en-US;q=0.7,en;q=0.3",
-        "Referer": "https://bluearchive.wikiru.jp/",
-    }
+def load_clean_summary_json(json_path: str = CLEAN_SUMMARY_JSON_PATH):
+    """GASが更新したJSONを読み込み、(ショートテキスト, リマインド用リスト, 画像描画用アイテムリスト) を返す"""
+    if not os.path.exists(json_path):
+        print(f"  ⚠️ [JSON読込エラー] {json_path} が見つかりません。", flush=True)
+        return "新着動画や特別なお知らせはありません。", [], []
 
     try:
-        response = requests.get(url, headers=req_headers, timeout=HTTP_TIMEOUT)
-        # wikiru.jp は EUC-JP や UTF-8 が混在することがあるため明示判定
-        if "euc-jp" in response.text.lower() or "charset=euc-jp" in response.headers.get("Content-Type", "").lower():
-            response.encoding = "euc-jp"
-        else:
-            response.encoding = response.apparent_encoding or "utf-8"
+        with open(json_path, mode="r", encoding="utf-8") as f:
+            data = json.load(f)
 
-        print(f"  └ [Wikiデバッグ] HTTP {response.status_code} / 文字コード: {response.encoding} / 本文長: {len(response.text)}", flush=True)
-
-        if response.status_code != 200:
-            print(f"⚠️ Wikiステータスコード異常: {response.status_code}", flush=True)
-            return "現在特別なゲーム内お知らせはありません。", []
-
-        soup = BeautifulSoup(response.text, "html.parser")
-        page_title = soup.title.get_text(strip=True) if soup.title else "タイトルなし"
-        print(f"  └ [Wikiデバッグ] ページタイトル: {page_title}", flush=True)
+        updated_at = data.get("updated_at", "不明")
+        print(f"  └ [JSON読込成功] 最終更新: {updated_at}", flush=True)
 
         today_dt = get_now_jst()
-        now_year = today_dt.year
+        parsed_events_for_reminder = []
+        timeline_items = []
 
-        body_div = soup.find("div", id="body") or soup
-        extracted_lines = []
+        # 1. ゲーム内イベント・バトル・ガチャ・メンテの解析
+        for ev in data.get("game_events", []):
+            ev_type = ev.get("type", "イベント")
+            title = ev.get("title", "")
+            start_str = ev.get("start_dt")
+            end_str = ev.get("end_dt")
 
-        start_heading = None
-        for h in body_div.find_all(["h2", "h3", "h4", "p", "strong"]):
-            if "開催中" in h.get_text():
-                start_heading = h
-                print(f"  └ [Wikiデバッグ] 見出し検出: '{h.get_text(strip=True)}'", flush=True)
-                break
-
-        if not start_heading:
-            # 見出しが見つからない場合、ページ内の見出し一覧をログに出して構造を確認
-            headings = [h.get_text(strip=True) for h in body_div.find_all(["h2", "h3", "h4"])][:10]
-            print(f"  └ [Wikiデバッグ] '開催中'見出しなし。検出された見出し一覧: {headings}", flush=True)
-            print(f"  └ [Wikiデバッグ] 本文冒頭300文字: {body_div.get_text(' ', strip=True)[:300]}", flush=True)
-
-        if start_heading:
-            curr = start_heading
-            while curr:
-                curr = curr.find_next_sibling()
-                if not curr:
-                    break
-
-                text_content = curr.get_text()
-                if any(k in text_content for k in ["報酬受け取り期間", "開催予定", "過去のイベント", "終了したイベント"]):
-                    break
-                if curr.name in ["h2", "h3", "h4"] and any(k in text_content for k in ["予定", "過去", "終了"]):
-                    break
-
-                items = curr.find_all(["li", "tr"])
-                if not items and curr.name in ["li", "tr", "p"]:
-                    items = [curr]
-
-                for item in items:
-                    t = item.get_text(separator=" ", strip=True)
-                    if t and any(sep in t for sep in ["～", "~", "〜", "−", "-"]):
-                        extracted_lines.append(t)
-
-        if not extracted_lines:
-            for tag in body_div.find_all(["tr", "li"]):
-                t = tag.get_text(separator=" ", strip=True)
-                if t and any(sep in t for sep in ["～", "~", "〜"]):
-                    if not any(k in t for k in ["過去", "終了", "2021", "2022", "2023", "2024"]):
-                        extracted_lines.append(t)
-
-        print(f"  └ [Wiki取得] 抽出行数: {len(extracted_lines)} 件", flush=True)
-        if extracted_lines:
-            print(f"  └ [Wikiデバッグ] 抽出サンプル(先頭2件): {extracted_lines[:2]}", flush=True)
-
-        events_text_list = []
-        parsed_events = []
-        seen = set()
-
-        date_pattern = re.compile(
-            r"(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})(?:\([^)]+\))?\s*(?:(\d{1,2}):(\d{2}))?[^～~〜]*?[～~〜]\s*(?:(\d{4})[/-])?(\d{1,2})[/-](\d{1,2})(?:\([^)]+\))?\s*(?:(\d{1,2}):(\d{2}))?"
-        )
-
-        for line in extracted_lines:
-            if line in seen or len(line) < 5:
-                continue
-            seen.add(line)
-
-            match = date_pattern.search(line)
-            remaining_str = ""
             start_dt = None
             end_dt = None
 
-            if match:
-                s_year = int(match.group(1)) if match.group(1) else now_year
-                s_month = int(match.group(2)) if match.group(2) else None
-                s_day = int(match.group(3)) if match.group(3) else None
-
-                e_year = int(match.group(6)) if match.group(6) else now_year
-                e_month = int(match.group(7)) if match.group(7) else None
-                e_day = int(match.group(8)) if match.group(8) else None
-                e_hour = int(match.group(9)) if match.group(9) else 23
-                e_min = int(match.group(10)) if match.group(10) else 59
-
-                if s_month and e_month and s_month > e_month and not match.group(6):
-                    e_year = s_year + 1
-
+            if start_str:
                 try:
-                    if e_month and e_day:
-                        end_dt = datetime(e_year, e_month, e_day, e_hour, e_min, tzinfo=JST)
-                        if end_dt < today_dt:
-                            continue
+                    start_dt = datetime.strptime(start_str, "%Y-%m-%d %H:%M").replace(tzinfo=JST)
+                except ValueError:
+                    pass
 
-                        diff = end_dt - today_dt
-                        if diff.total_seconds() <= 0:
-                            remaining_str = "【本日終了！】"
-                        else:
-                            days = diff.days
-                            if days >= 1:
-                                remaining_str = f"【残り あと {days} 日】"
-                            else:
-                                hours = int(diff.total_seconds() // 3600)
-                                remaining_str = f"【残り あと {hours} 時間】"
+            if end_str:
+                try:
+                    end_dt = datetime.strptime(end_str, "%Y-%m-%d %H:%M").replace(tzinfo=JST)
+                    if end_dt < today_dt:
+                        continue
+                except ValueError:
+                    pass
 
-                    if s_month and s_day:
-                        start_dt = datetime(s_year, s_month, s_day, 11, 0, tzinfo=JST)
-                except Exception as ex:
-                    print(f"    ⚠️ 日付変換エラー ({line}): {ex}", flush=True)
+            # タイムライン画像用のアイテムに追加
+            timeline_items.append({
+                "category": ev_type,
+                "title": title,
+                "start_dt": start_dt,
+                "end_dt": end_dt,
+            })
 
-            events_text_list.append(f"・{line} {remaining_str}".strip())
-            parsed_events.append({"raw_text": line, "start_dt": start_dt, "end_dt": end_dt})
+            # リマインド判定用（ゲーム内のイベント・バトル本体のみ。報酬交換やガチャは除外）
+            is_remind_target = (
+                ev_type in ["イベント", "バトル"]
+                and "報酬交換" not in title
+                and "アンケート" not in title
+            )
+            if is_remind_target:
+                period_disp = ""
+                if start_str and end_str:
+                    period_disp = f" ({start_str[5:]} ～ {end_str[5:]})"
+                elif end_str:
+                    period_disp = f" (～ {end_str[5:]})"
 
-        summary_str = (
-            "\n".join(events_text_list[:WIKI_EVENT_DISPLAY_LIMIT])
-            if events_text_list
-            else "現在特別なゲーム内お知らせはありません。"
+                parsed_events_for_reminder.append({
+                    "raw_text": f"{title}{period_disp}".strip(),
+                    "start_dt": start_dt,
+                    "end_dt": end_dt,
+                })
+
+        # 2. コラボ・スタンプラリー（タイムライン画像にのみ載せる）
+        for rev in data.get("real_events", []):
+            title = rev.get("title", "")
+            s_date = rev.get("start_date")
+            e_date = rev.get("end_date")
+
+            start_dt = None
+            end_dt = None
+            if s_date:
+                try:
+                    start_dt = datetime.strptime(s_date, "%Y-%m-%d").replace(hour=0, minute=0, tzinfo=JST)
+                except ValueError:
+                    pass
+            if e_date:
+                try:
+                    end_dt = datetime.strptime(e_date, "%Y-%m-%d").replace(hour=23, minute=59, tzinfo=JST)
+                    if end_dt < today_dt:
+                        continue
+                except ValueError:
+                    pass
+
+            timeline_items.append({
+                "category": "コラボ",
+                "title": title,
+                "start_dt": start_dt,
+                "end_dt": end_dt,
+            })
+
+        # 3. テキスト用（スリム化のため直近のYouTube動画と重要Xポストのみ抽出）
+        short_topics = []
+        recent_videos = data.get("recent_videos", [])
+        for vid in recent_videos[:2]:
+            pub = vid.get("published", "")
+            title = vid.get("title", "")
+            url = vid.get("url", "")
+            short_topics.append(f"・🎬 {title} ({pub[5:]})\n  {url}".strip())
+
+        recent_x = data.get("recent_x_posts", [])
+        for xp in recent_x[:2]:
+            summary = xp.get("summary", "")
+            if summary:
+                short_topics.append(f"・🐦 {summary}")
+
+        short_text = (
+            "\n".join(short_topics)
+            if short_topics
+            else "新着動画や特別なお知らせはありません。（開催中スケジュールは添付画像をご確認ください！）"
         )
-        return summary_str, parsed_events
+
+        return short_text, parsed_events_for_reminder, timeline_items
 
     except Exception as e:
-        print(f"⚠️ Wiki取得エラー: {e}", flush=True)
-        return "現在特別なゲーム内お知らせはありません。", []
+        print(f"⚠️ JSON解析エラー: {e}", flush=True)
+        return "新着動画や特別なお知らせはありません。", [], []
 
+
+def _load_japanese_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+    """実行環境（Ubuntu / Windows / Mac）から日本語フォントを探して読み込む"""
+    candidates = [
+        # Ubuntu / GitHub Actions (fonts-noto-cjk)
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc" if bold else "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc" if bold else "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+        "/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf",
+        # Windows
+        "C:/Windows/Fonts/meiryob.ttc" if bold else "C:/Windows/Fonts/meiryo.ttc",
+        "C:/Windows/Fonts/msgothic.ttc",
+        # macOS
+        "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc" if bold else "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size=size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IMAGE_PATH) -> str | None:
+    """開催中・開催予定のイベントスケジュールをガントチャート画像(PNG)として生成する"""
+    if not timeline_items:
+        return None
+
+    now_jst = get_now_jst()
+    today_date = now_jst.date()
+
+    # 表示ウィンドウ：3日前 〜 18日後（計22日間）
+    window_start_date = today_date - timedelta(days=3)
+    total_days = 22
+    window_end_date = window_start_date + timedelta(days=total_days - 1)
+
+    # レイアウト定数
+    width = 1100
+    header_height = 95
+    row_height = 54
+    footer_height = 42
+    left_col_width = 390
+    right_padding = 30
+    chart_width = width - left_col_width - right_padding
+    day_width = chart_width / total_days
+
+    height = header_height + (len(timeline_items) * row_height) + footer_height
+
+    # カラーパレット（ブルーアーカイブ風の清潔感あるダーク/ライト配色）
+    bg_color = (246, 249, 253)
+    header_bg = (24, 48, 82)
+    row_even_bg = (255, 255, 255)
+    row_odd_bg = (241, 246, 252)
+    grid_color = (218, 226, 236)
+    weekend_bg = (234, 240, 248)
+    today_line_color = (235, 64, 52)
+    text_dark = (30, 41, 59)
+    text_muted = (100, 116, 139)
+
+    category_colors = {
+        "イベント": (37, 137, 235),       # シャーレブルー
+        "バトル": (220, 53, 69),          # 総力戦レッド
+        "ピックアップ募集": (235, 130, 20), # 募集オレンジ
+        "メンテナンス": (108, 117, 125),  # メンテグレー
+        "コラボ": (16, 163, 127),         # コラボグリーン
+        "その他": (111, 66, 193),         # パープル
+    }
+
+    img = Image.new("RGB", (width, height), bg_color)
+    draw = ImageDraw.Draw(img)
+
+    font_title = _load_japanese_font(22, bold=True)
+    font_sub = _load_japanese_font(14, bold=False)
+    font_day = _load_japanese_font(13, bold=True)
+    font_item = _load_japanese_font(15, bold=True)
+    font_badge = _load_japanese_font(12, bold=True)
+    font_bar = _load_japanese_font(13, bold=True)
+
+    # 1. ヘッダー背景とタイトル
+    draw.rectangle([0, 0, width, 54], fill=header_bg)
+    header_title = f"SCHALE SCHEDULE  |  ブルアカ開催スケジュール ({now_jst.strftime('%Y/%m/%d')} 時点)"
+    draw.text((22, 14), header_title, fill=(255, 255, 255), font=font_title)
+
+    # 2. 日付軸ヘッダー背景
+    draw.rectangle([0, 54, width, header_height], fill=(232, 239, 248))
+    draw.line([0, header_height, width, header_height], fill=(190, 202, 218), width=2)
+    draw.text((22, 66), "コンテンツ / イベント名", fill=text_dark, font=font_day)
+
+    # 3. 各行の背景（縞模様）とグリッド線
+    for idx in range(len(timeline_items)):
+        y0 = header_height + idx * row_height
+        y1 = y0 + row_height
+        row_bg = row_even_bg if idx % 2 == 0 else row_odd_bg
+        draw.rectangle([0, y0, width, y1], fill=row_bg)
+        draw.line([0, y1, width, y1], fill=grid_color, width=1)
+
+    # 4. 日付縦グリッド＆週末ハイライト＆日付ラベル
+    weekday_names = ["月", "火", "水", "木", "金", "土", "日"]
+    for d_idx in range(total_days):
+        cur_date = window_start_date + timedelta(days=d_idx)
+        x0 = left_col_width + d_idx * day_width
+        x1 = x0 + day_width
+
+        # 土日の薄い網掛け
+        if cur_date.weekday() >= 5:
+            draw.rectangle(
+                [x0, header_height, x1, height - footer_height],
+                fill=weekend_bg,
+            )
+
+        draw.line([x0, 54, x0, height - footer_height], fill=grid_color, width=1)
+
+        # 日付テキスト（2日おき、または今日・水曜日は必ず表示）
+        is_today = (cur_date == today_date)
+        if is_today or cur_date.weekday() == 2 or d_idx % 2 == 0:
+            label = f"{cur_date.month}/{cur_date.day}"
+            w_label = weekday_names[cur_date.weekday()]
+            label_color = today_line_color if is_today else (
+                (200, 50, 50) if cur_date.weekday() == 6 else (
+                    (40, 100, 200) if cur_date.weekday() == 5 else text_dark
+                )
+            )
+            draw.text((x0 + 3, 58), label, fill=label_color, font=font_day)
+            draw.text((x0 + 6, 74), f"({w_label})", fill=label_color, font=font_sub)
+
+    # 左カラムとチャート部の境界線
+    draw.line([left_col_width, 54, left_col_width, height - footer_height], fill=(180, 194, 212), width=2)
+
+    # 5. 各イベントのラベルとガントバー描画
+    for idx, item in enumerate(timeline_items):
+        y0 = header_height + idx * row_height
+        cat = item.get("category", "その他")
+        title = item.get("title", "")
+        s_dt = item.get("start_dt")
+        e_dt = item.get("end_dt")
+
+        bar_color = category_colors.get(cat, category_colors["その他"])
+
+        # カテゴリバッジ
+        badge_text = cat[:5]
+        badge_w = len(badge_text) * 13 + 12
+        draw.rounded_rectangle([14, y0 + 8, 14 + badge_w, y0 + 26], radius=4, fill=bar_color)
+        draw.text((20, y0 + 9), badge_text, fill=(255, 255, 255), font=font_badge)
+
+        # 期間テキスト（バッジの右横）
+        s_disp = s_dt.strftime("%m/%d %H:%M") if s_dt else "開催中"
+        e_disp = e_dt.strftime("%m/%d %H:%M") if e_dt else "未定"
+        period_str = f"{s_disp} ～ {e_disp}"
+        draw.text((14 + badge_w + 8, y0 + 9), period_str, fill=text_muted, font=font_badge)
+
+        # イベント名（26文字超は省略）
+        disp_title = title if len(title) <= 25 else title[:24] + "…"
+        draw.text((14, y0 + 30), disp_title, fill=text_dark, font=font_item)
+
+        # ガントバー計算
+        eff_start = s_dt.date() if s_dt else window_start_date
+        eff_end = e_dt.date() if e_dt else window_end_date
+
+        # 表示範囲にクランプ
+        draw_start_idx = max(0, (eff_start - window_start_date).days)
+        draw_end_idx = min(total_days - 1, (eff_end - window_start_date).days)
+
+        if draw_end_idx >= 0 and draw_start_idx < total_days:
+            bx0 = left_col_width + draw_start_idx * day_width + 2
+            bx1 = left_col_width + (draw_end_idx + 1) * day_width - 2
+            if bx1 <= bx0 + 6:
+                bx1 = bx0 + 10
+
+            # 終了間近（残り2日以内）は警告色（赤系）に強調
+            if e_dt and (e_dt - now_jst).total_seconds() <= 48 * 3600:
+                fill_bar = (225, 45, 57)
+            else:
+                fill_bar = bar_color
+
+            draw.rounded_rectangle([bx0, y0 + 13, bx1, y0 + row_height - 13], radius=6, fill=fill_bar)
+
+            # 残り日数ラベルをバーの右端または内側に表示
+            if e_dt:
+                diff = e_dt - now_jst
+                if diff.days >= 1:
+                    rem_label = f"あと{diff.days}日"
+                else:
+                    rem_label = f"あと{max(1, int(diff.total_seconds() // 3600))}時間"
+
+                text_w = len(rem_label) * 11
+                if (bx1 - bx0) > text_w + 10:
+                    draw.text((bx0 + 6, y0 + 18), rem_label, fill=(255, 255, 255), font=font_bar)
+                elif bx1 + text_w + 6 < width - 5:
+                    draw.text((bx1 + 5, y0 + 18), rem_label, fill=fill_bar, font=font_bar)
+
+    # 6. TODAY（今日）の赤い基準線を最前面に引く
+    today_offset = (today_date - window_start_date).days + (now_jst.hour / 24.0)
+    if 0 <= today_offset <= total_days:
+        tx = left_col_width + today_offset * day_width
+        draw.line([tx, 54, tx, height - footer_height], fill=today_line_color, width=3)
+        draw.rectangle([tx - 24, 38, tx + 24, 54], fill=today_line_color)
+        draw.text((tx - 20, 39), "TODAY", fill=(255, 255, 255), font=font_badge)
+
+    # 7. フッター凡例
+    fy = height - footer_height + 12
+    lx = 22
+    for label, col in category_colors.items():
+        draw.rectangle([lx, fy + 2, lx + 14, fy + 16], fill=col)
+        draw.text((lx + 20, fy), label, fill=text_muted, font=font_sub)
+        lx += len(label) * 14 + 45
+
+    img.save(output_path, "PNG")
+    print(f"  └ [タイムライン画像生成成功] {output_path} ({width}x{height})", flush=True)
+    return output_path
+
+
+# =========================================================
+# 4. 既存データ収集モジュール (CSV, Discord, News)
+# =========================================================
 
 def get_today_bluearchive_birthdays(csv_path="birthday.csv"):
-    """CSVから本日誕生日の生徒を取得"""
     jst_now = get_now_jst()
     target_bday_str = f'{jst_now.month}月{jst_now.day}日'
     print(f"[2/6] 誕生日データの確認中... (対象日付: '{target_bday_str}')", flush=True)
@@ -385,7 +584,6 @@ def get_today_bluearchive_birthdays(csv_path="birthday.csv"):
 
 
 def fetch_guild_events(guild_id: str, now_utc: datetime):
-    """Discordサーバーのスケジュールイベントを取得"""
     if not guild_id:
         return "本日開催予定のサーバーイベントはありません。"
 
@@ -422,7 +620,6 @@ def fetch_guild_events(guild_id: str, now_utc: datetime):
 
 
 def fetch_polls(guild_id: str, yesterday_utc: datetime):
-    """投票置き場チャンネルから投票とコメントを取得"""
     messages = fetch_discord_api(f"channels/{POLL_CHANNEL_ID}/messages?limit={POLL_FETCH_LIMIT}")
     if not messages:
         return "現在アクティブな投票はありません。", "特になし（投票のみ進行中）"
@@ -471,8 +668,6 @@ def fetch_polls(guild_id: str, yesterday_utc: datetime):
 
 
 def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]:
-    """通常チャンネルおよびフォーラムの過去24時間メッセージを収集し、それぞれ返す"""
-    # 自分自身のBot IDを取得（自Botの投稿だけを除外するため）
     me = fetch_discord_api("users/@me")
     self_bot_id = me.get("id") if me else None
 
@@ -490,7 +685,6 @@ def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]
                 msg_time = datetime.fromisoformat(msg["timestamp"])
                 author_info = msg.get("author", {})
 
-                # 自分のBotのメッセージのみ除外（Expand等の外部アプリ/Botは収集対象にする）
                 if self_bot_id and author_info.get("id") == self_bot_id:
                     continue
 
@@ -530,7 +724,6 @@ def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]
 
     channel_logs_str = channel_logs_body.strip() or "過去24時間の新規投稿はありませんでした。"
 
-    # フォーラム用ログを独立して組み立て
     forum_data = {}
     if guild_id:
         threads_data = fetch_discord_api(f"guilds/{guild_id}/threads/active")
@@ -594,7 +787,6 @@ def collect_chat_logs(guild_id: str, yesterday_utc: datetime) -> tuple[str, str]
 
 
 def fetch_google_news_topics(queries: list[str] | str = None) -> tuple[str, bool]:
-    """GoogleニュースのRSSから最新トピックを取得する。戻り値: (テキスト, 取得成功フラグ)"""
     if queries is None:
         query_list = ["ブルーアーカイブ", "アニメ イベント コラボ"]
     elif isinstance(queries, str):
@@ -653,8 +845,8 @@ def fetch_google_news_topics(queries: list[str] | str = None) -> tuple[str, bool
     print("  ⚠️ [Googleニュース取得] 全キーワードで記事を取得できませんでした。", flush=True)
     return "（ニュースデータ取得不可：別の切り口で挨拶してください）", False
 
+
 def normalize_event_title(text: str) -> str:
-    """イベント名・スレッド名の表記揺れ（【復刻】や波ダッシュ、空白など）を吸収して正規化"""
     text = re.sub(r"\d{1,2}/\d{1,2}.*$", "", text)
     text = re.sub(r"【復刻】|\[復刻\]", "", text)
     text = re.sub(r"[～〜~\s ・：:「」『』【】()（）]", "", text)
@@ -662,7 +854,6 @@ def normalize_event_title(text: str) -> str:
 
 
 def find_matching_forum_thread(guild_id: str, event_raw_text: str) -> dict | None:
-    """アクティブおよびアーカイブ済みのフォーラムスレッドから対象イベントのスレッドを検索"""
     if not guild_id:
         return None
 
@@ -672,19 +863,16 @@ def find_matching_forum_thread(guild_id: str, event_raw_text: str) -> dict | Non
 
     candidates = []
 
-    # 1. アクティブなスレッドから対象フォーラムのものを取得
     active_data = fetch_discord_api(f"guilds/{guild_id}/threads/active")
     if active_data:
         for th in active_data.get("threads", []):
             if th.get("parent_id") == FORUM_CHANNEL_ID:
                 candidates.append(th)
 
-    # 2. アーカイブ済みの公開スレッドを取得（過去の初回開催時のスレッドも拾うため）
     archived_data = fetch_discord_api(f"channels/{FORUM_CHANNEL_ID}/threads/archived/public?limit=100")
     if archived_data:
         candidates.extend(archived_data.get("threads", []))
 
-    # 重複排除しつつタイトル照合
     seen_ids = set()
     for th in candidates:
         th_id = th.get("id")
@@ -707,7 +895,7 @@ def find_matching_forum_thread(guild_id: str, event_raw_text: str) -> dict | Non
 
 
 # =========================================================
-# 4. Gemini API 呼び出し & Discord投稿
+# 5. Gemini API 呼び出し & Discord投稿
 # =========================================================
 
 def generate_and_post(
@@ -718,6 +906,7 @@ def generate_and_post(
     append_footer: bool = True,
     timeout_sec: int = GEMINI_HTTP_TIMEOUT_MS // 1000,
     models_list: list[str] = None,
+    image_path: str = None,
 ) -> str:
     if models_list is None:
         models_list = LIGHT_GEMINI_MODELS
@@ -791,9 +980,8 @@ def generate_and_post(
         fetch_discord_api(
             f"channels/{target_ch_id}/messages",
             method="POST",
-            payload={
-                "content": summary_text,
-            },
+            payload={"content": summary_text},
+            file_path=image_path,
         )
 
         print(f"❌ [{part_title}] すべてのモデル・リトライで生成失敗", flush=True)
@@ -813,13 +1001,14 @@ def generate_and_post(
         max_length=DISCORD_MAX_LENGTH,
     )
 
-    for chunk in chunks:
+    for idx, chunk in enumerate(chunks):
+        # 最後のチャンク（または1チャンクのみ）にスケジュール画像を添付する
+        attach_path = image_path if (idx == len(chunks) - 1) else None
         result = fetch_discord_api(
             f"channels/{target_ch_id}/messages",
             method="POST",
-            payload={
-                "content": chunk,
-            },
+            payload={"content": chunk},
+            file_path=attach_path,
         )
 
         if not result:
@@ -831,7 +1020,7 @@ def generate_and_post(
 
 
 # =========================================================
-# 5. リマインド判定モジュール
+# 6. リマインド判定モジュール
 # =========================================================
 
 def process_reminders(
@@ -841,7 +1030,6 @@ def process_reminders(
     logs_body: str,
     parsed_events_list: list,
 ):
-    """イベント期限のリマインド判定を行い投稿"""
     today_date = get_now_jst().date()
     remind_targets = []
 
@@ -852,14 +1040,12 @@ def process_reminders(
         start_dt = item["start_dt"]
         end_dt = item["end_dt"]
 
-        event_name_clean = re.sub(r"\d{1,2}/\d{1,2}.*$", "", raw).strip()
+        event_name_clean = re.sub(r"\s*\(\d{2}-\d{2}.*$", "", raw).strip()
 
-        # 日付がパースできなかった場合もログに出して可視化する
         if not end_dt:
-            print(f"    ・[{event_name_clean[:15]}] スキップ: 終了日時が取得できず (raw: {raw[:40]})", flush=True)
+            print(f"    ・[{event_name_clean[:18]}] スキップ: 終了日時が取得できず (raw: {raw[:40]})", flush=True)
             continue
 
-        # 1便目の要約テキスト依存（is_in_summary）は廃止し、日付のみで判定する
         remind_type = None
         end_date = end_dt.date()
         last_day_remind_date = end_date - timedelta(days=1)
@@ -878,7 +1064,7 @@ def process_reminders(
 
         mid_str = f"折り返し: {mid_date}" if mid_date else "折り返し: なし"
         last_str = f"最終日前日: {last_day_remind_date}"
-        print(f"    ・[{event_name_clean[:15]}] 終了日: {end_date} | 予定 ({mid_str} / {last_str}) -> 判定: {remind_type or '対象外'}", flush=True)
+        print(f"    ・[{event_name_clean[:18]}] 終了日: {end_date} | 予定 ({mid_str} / {last_str}) -> 判定: {remind_type or '対象外'}", flush=True)
 
         if remind_type:
             remind_targets.append({
@@ -946,10 +1132,8 @@ def build_remind_prompt(
     is_battle: bool,
     matched_thread: dict | None = None,
 ) -> str:
-    """リマインド用プロンプトの構築"""
     ch_label = "バトル系専用チャンネル" if is_battle else "ブルアカ雑談チャンネル"
 
-    specific_instruction = ""
     if is_battle:
         specific_instruction = """1. 【タイミング別メッセージ】
    ・「折り返し」の場合：中盤の進行ペース確認、編成の試行錯誤を促す展開にしてください。
@@ -1021,7 +1205,7 @@ Discordサーバー「足跡の化石」の{ch_label}の先生（メンバー）
 
 
 # =========================================================
-# 6. メイン実行部
+# 7. メイン実行部
 # =========================================================
 
 def main():
@@ -1038,16 +1222,17 @@ def main():
     if ch_info:
         guild_id = ch_info.get("guild_id")
 
-    print("[2/6] Wikiイベント情報＆誕生日情報を取得中...", flush=True)
+    print("[2/6] 精査済みJSON読込＆タイムライン画像生成＆誕生日チェック中...", flush=True)
     now_jst = get_now_jst()
     weekday_str = "月火水木金土日"[now_jst.weekday()]
     date_context = f"{now_jst.year}年{now_jst.month}月{now_jst.day}日（{weekday_str}曜日）"
 
-    game_event_text, parsed_events_list = get_bluearchive_game_events()
+    short_topics_text, parsed_events_list, timeline_items = load_clean_summary_json()
+    timeline_img_path = generate_timeline_image(timeline_items)
+
     today_student_birthday = get_today_bluearchive_birthdays()
     birthday_info_text = f"本日お誕生日の生徒: {today_student_birthday}ちゃん" if today_student_birthday else "本日お誕生日の生徒はいません。"
 
-    # 【Googleニュース連動】が選ばれた場合のみニュースRSSを取得
     news_ok = False
     if "Googleニュース連動" in selected_theme:
         print("[2.5/6] Googleニュース連動テーマが選ばれたため、最新トピックを取得中...", flush=True)
@@ -1083,56 +1268,55 @@ def main():
         http_options={"timeout": GEMINI_HTTP_TIMEOUT_MS},
     )
 
-    # プロンプト作成 (お知らせ編)
+    # プロンプト作成 (スリム版・お知らせ編 ＋ タイムライン画像添付)
     prompt_info = f"""
 あなたは「ブルーアーカイブ」の「アロナ」です。
-Discordサーバー「足跡の化石」の先生たちに向けて
-以下の【入力データ】を元に、ゲーム・サーバーの連絡事項をまとめた【お知らせ編】を作成してください。
+Discordサーバー「足跡の化石」の先生たちに向けて、スマホでも一目で読める**コンパクトな朝の連絡メッセージ**を作成してください。
+※開催中のイベントやガチャの期間一覧は、このメッセージに添付される「スケジュール表画像」にすべて載っているため、テキスト側で長いイベント一覧を書き出す必要はありません。
 
 ■ 入力データ
-・【ブルアカ生徒の本日誕生日情報】：{birthday_info_text}
 ・【今日の日付】：{date_context}
+・【ブルアカ生徒の本日誕生日情報】：{birthday_info_text}
 ・【本日開催のディスコ―ドイベント】：{event_text}
 ・【投票置き場の新着投票（過去24時間）】：{poll_text}
-・【ブルアカ最新ゲーム内イベント情報】：{game_event_text}
+・【公式YouTube・Xの新着トピック（直近）】：
+{short_topics_text}
 ・【挨拶の切り口】：{selected_theme}
 ・【Googleニュース参考データ（※テーマに連動する場合のみ使用）】：{dynamic_news_text}
 
 ■ キャラクター設定とトーン
 ・ブルーアーカイブの「アロナ」として、元気で健気な言葉遣いを徹底してください。
-・【冒頭の朝の挨拶ルール】：
-  - 【挨拶の切り口】として与えられたテーマをベースに、アロナらしい一言を添えてください。
+・【文字数と簡潔さ（最重要）】：
+  - 全体のテキスト量は**250〜400文字程度**にスッキリ収めてください。
+  - 朝の挨拶は2〜3文でテンポよくまとめてください。
   {news_instruction}
-  - もし【本日の誕生日】や【ゲーム内イベント】がある場合は、それと絡めてもOKです。
-・メッセージの最後は、次の「会話要約編」の投稿を楽しみに行きたくなるような一言を添えてください。
+・添付のスケジュール画像に触れつつ、次の「会話要約編」へつなぐ一言で締めてください。
 
 ■ 出力・表示分岐ルール
 1. 【誕生日・サーバーイベント・投票情報の表示判定】
-   ・3つ全てにおいて該当情報が一切ない場合：🎉 **本日の誕生日・サーバーイベント・新着投票はありません！**
-   ・1つでも該当情報がある場合：該当する項目の見出しのみを立てて詳細を記載。
-2. 【ゲーム情報の表示判定】
-   ・該当する情報が無い場合は、見出しごと省略してください。
+   ・3つ全てにおいて該当情報が一切ない場合：見出しは立てず省略してください。
+   ・1つでも該当情報がある場合：該当する項目の見出しのみを立てて1〜2行で簡潔に記載。
+2. 【新着動画・公式トピックの表示判定】
+   ・該当がある場合のみ「📺 **新着動画・公式トピック**」として簡潔に箇条書き（URLがある場合はそのまま残す）。無い場合は省略。
 
 ■ 出力フォーマット
-📢 **足跡の化石 デイリーサマリー（お知らせ・ゲーム情報編）**
+📢 **足跡の化石 デイリーサマリー（お知らせ編）**
 
-（アロナからの朝の挨拶）
+（アロナからの短い朝の挨拶）
 
 🎂 **本日の誕生日**
-（情報がある場合のみ記載）
+（該当がある場合のみ）
 
 📅 **本日のサーバーイベント**
-（情報がある場合のみ記載）
+（該当がある場合のみ）
 
 📊 **投票置き場のお知らせ**
-（情報がある場合のみ記載）
-- 現在進行中の投票テーマとURL・メッセージリンク
-- 💬 **メンバーの反応**: （メンバーからのコメントや議論の様子を要約）
+（該当がある場合のみ）
 
-💙 **ブルーアーカイブ 最新ゲーム情報**
-（情報がある場合のみカテゴリ形式で記載）
+📺 **新着動画・公式トピック**
+（該当がある場合のみ）
 
-（ゲーム情報の振り返り ＋ 次の『会話要約編』へつなぐ切り替えの挨拶）
+（添付スケジュール画像の案内 ＋ 次の『会話要約編』へつなぐ一言）
 """
 
     # プロンプト作成 (会話要約編)
@@ -1187,20 +1371,28 @@ Discordサーバー「足跡の化石」の先生たちに向けて
 {forum_logs_body}
 """
 
-    # 文字数の出力
     print("お知らせ編", len(prompt_info), "要約編", len(prompt_chat))
 
     active_models = LIGHT_GEMINI_MODELS if TEST_MODE else HEAVY_GEMINI_MODELS
 
     info_res = generate_and_post(
-        client, prompt_info, ACTIVE_TARGET_CHANNEL_ID, "1便目:お知らせ", models_list=active_models,
+        client,
+        prompt_info,
+        ACTIVE_TARGET_CHANNEL_ID,
+        "1便目:お知らせ",
+        models_list=active_models,
+        image_path=timeline_img_path,
     )
     time.sleep(BETWEEN_MESSAGES_SLEEP_SEC)
-    
+
     generate_and_post(
-        client, prompt_chat, ACTIVE_TARGET_CHANNEL_ID, "2便目:会話要約", models_list=active_models,
+        client,
+        prompt_chat,
+        ACTIVE_TARGET_CHANNEL_ID,
+        "2便目:会話要約",
+        models_list=active_models,
     )
-    
+
     print("[6/6] イベントリマインド判定処理を開始...", flush=True)
     process_reminders(
         client, guild_id, info_res, combined_logs_for_reminder, parsed_events_list
