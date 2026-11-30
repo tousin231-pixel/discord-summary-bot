@@ -475,10 +475,14 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         s_dt = item.get("start_dt")
         e_dt = item.get("end_dt")
 
-        bar_color = category_colors.get(cat, category_colors["その他"])
+        bar_color = (
+        category_colors["バトル"]
+        if cat.startswith("バトル")
+        else category_colors.get(cat, category_colors["その他"])
+    )
 
         # カテゴリバッジ
-        badge_text = cat[:5]
+        badge_text = "バトル" if cat.startswith("バトル") else cat[:5]
         badge_w = len(badge_text) * 13 + 12
         draw.rounded_rectangle([14, y0 + 8, 14 + badge_w, y0 + 26], radius=4, fill=bar_color)
         draw.text((20, y0 + 9), badge_text, fill=(255, 255, 255), font=font_badge)
@@ -556,22 +560,39 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
 
 def get_today_bluearchive_birthdays(csv_path="birthday.csv"):
     jst_now = get_now_jst()
-    target_bday_str = f'{jst_now.month}月{jst_now.day}日'
+    target_month = jst_now.month
+    target_day = jst_now.day
+    target_bday_str = f"{target_month}月{target_day}日"
+
     print(f"[2/6] 誕生日データの確認中... (対象日付: '{target_bday_str}')", flush=True)
     birthday_students = []
+    date_extract_re = re.compile(r"(\d{1,2})\s*[月/\-]\s*(\d{1,2})\s*日?")
+
     try:
-        with open(csv_path, mode="r", encoding="utf-8") as f:
+        with open(csv_path, mode="r", encoding="utf-8-sig") as f:
             reader = csv.reader(f)
             for row in reader:
-                if len(row) >= 2:
-                    name, bday = row[0].strip(), row[1].strip()
-                    if bday == target_bday_str:
+                if len(row) < 2:
+                    continue
+                name = row[0].strip()
+                bday_raw = row[1].strip()
+
+                # ヘッダー行（例: 名前,誕生日）をスキップ
+                if not name or name in ["名前", "生徒名", "キャラ名", "name"]:
+                    continue
+
+                m = date_extract_re.search(bday_raw)
+                if m:
+                    m_val = int(m.group(1))
+                    d_val = int(m.group(2))
+                    if m_val == target_month and d_val == target_day:
                         birthday_students.append(name)
 
         if birthday_students:
             result_str = "、".join(birthday_students)
             print(f"  └ [誕生日チェック成功] 該当生徒: {result_str}", flush=True)
             return result_str
+
         print(f"  └ [誕生日チェック] 本日({target_bday_str})が誕生日の生徒はいません。", flush=True)
         return None
 
