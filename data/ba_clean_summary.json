@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-01 00:39:28",
+  "updated_at": "2026-12-01 00:42:08",
   "game_events": [
     {
       "type": "イベント",
@@ -44,6 +44,13 @@
       "end_date": null,
       "note": "ホシノやシロコたちのオリジナルグッズ販売など",
       "url": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE1JVVVyYmVXb19Rd1k0Um54V3prampzZ1FsSk5pYmlfOXM1bGpFYU82elFteTRVd2tHQ3YwRmp6YjBIU1l4OWpaQ2oteGhTRFNseFZNVA?oc=5"
+    },
+    {
+      "title": "ブルーアーカイブ 5周年スタンプラリー（金沢さんぽ♪）",
+      "start_date": "2026-11-13",
+      "end_date": "2026-12-13",
+      "note": "石川県金沢市内での周遊スタンプラリー",
+      "url": "https://bluearchive-5thstamp.jp/kanazawa/"
     }
   ],
   "recent_videos": [
