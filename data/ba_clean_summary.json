@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-04 03:38:03",
+  "updated_at": "2026-12-05 03:38:03",
   "game_events": [
     {
       "type": "イベント",
@@ -65,21 +65,21 @@
       "end_date": "2026-12-13",
       "note": "石川県金沢市内での周遊スタンプラリー",
       "url": "https://bluearchive-5thstamp.jp/kanazawa/"
-    }
-  ],
-  "recent_videos": [
-    {
-      "published": "2026-12-01 19:00",
-      "title": "【ゲスト：大葵梨央（ウララ役）】ブルアカらじお！ #138 （2026年12月1日配信）",
-      "url": "https://www.youtube.com/watch?v=GbzS6Hjmqdo"
     },
     {
-      "published": "2026-11-30 08:00",
-      "title": "せんせー、ちょっと時間貰っちゃうー  先生、ちょっと時間貰って良い？ #10",
-      "url": "https://www.youtube.com/shorts/MsWo7GEENNg"
+      "title": "ブルーアーカイブ × 博多 5周年スタンプラリー",
+      "start_date": "2026-12-25",
+      "end_date": null,
+      "note": "博多での5周年スタンプラリー開催",
+      "url": "https://news.google.com/rss/articles/CBMijwFBVV95cUxQN3ZiaTFJRFRlc090c3VBczZEc1NiMTlRY0lsendiMV80OWFsMVdoN0tETzNxVGYyRHcwZzVLRkJvd3JXaFNoZFlmRG1SU1N4Njdfd1p2YnFDSWxqbVBNbGc4d014TTJHU3ZWVy0xSzZUVDZDMndqWWVOWmdqZy1VemdpM1dTLW9pUGdOTWRtSQ?oc=5"
     }
   ],
+  "recent_videos": [],
   "recent_x_posts": [
+    {
+      "pub_date": "2026-12-04",
+      "summary": "【ぶるーあーかいぶっ！】第301話が公開され、廊下で転びそうになったマナミの様子が描かれました。"
+    },
     {
       "pub_date": "2026-12-03",
       "summary": "【あおはるレコード】第189話が公開され、ウララとの演劇の台本読みのお手伝いが描かれました。"
@@ -89,8 +89,8 @@
       "summary": "【お祝いイラスト】油锅なべる先生によるイベント「踊らされし芸術～象牙の塔と招かれざる客～」のお祝いイラストが公開されました。"
     },
     {
-      "pub_date": "2026-11-30",
-      "summary": "【総力戦＆大決戦スケジュール】12月2日(水)から総力戦「屋内戦・ホド」、12月中旬に大決戦「市街地戦・KAITEN FX Mk.0」の開催が予告されました。"
+      "pub_date": "2026-12-01",
+      "summary": "【カレンダー】2026年最後の誕生日カレンダーが公開されました。"
     }
   ]
 }
