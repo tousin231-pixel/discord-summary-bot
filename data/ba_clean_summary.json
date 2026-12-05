@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-05 03:38:03",
+  "updated_at": "2026-12-06 03:38:02",
   "game_events": [
     {
       "type": "イベント",
@@ -46,13 +46,6 @@
   ],
   "real_events": [
     {
-      "title": "ブルーアーカイブ×Jリーグ コラボイベント（ガンバ大阪戦）",
-      "start_date": "2026-12-06",
-      "end_date": "2026-12-06",
-      "note": "明治安田J1 第18節 横浜FM戦",
-      "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE14aWhEd1EzTHMxeUlVWU9ZYjF2em11S2EyeEdhSXNwZEgtUkJmOEE0bGp3elFqd0NraTRhOXM3NE1KejFOYmFKUlZYZ0tJM2xFNkpvaDVSMkVnNi1x?oc=5"
-    },
-    {
       "title": "ブルーアーカイブ×サンシャイン水族館 コラボ",
       "start_date": "2026-12-11",
       "end_date": "2027-01-11",
@@ -74,7 +67,13 @@
       "url": "https://news.google.com/rss/articles/CBMijwFBVV95cUxQN3ZiaTFJRFRlc090c3VBczZEc1NiMTlRY0lsendiMV80OWFsMVdoN0tETzNxVGYyRHcwZzVLRkJvd3JXaFNoZFlmRG1SU1N4Njdfd1p2YnFDSWxqbVBNbGc4d014TTJHU3ZWVy0xSzZUVDZDMndqWWVOWmdqZy1VemdpM1dTLW9pUGdOTWRtSQ?oc=5"
     }
   ],
-  "recent_videos": [],
+  "recent_videos": [
+    {
+      "published": "2026-12-01 19:00",
+      "title": "【ゲスト：大葵梨央（ウララ役）】ブルアカらじお！ #138 （2026年12月1日配信）",
+      "url": "https://www.youtube.com/watch?v=GbzS6Hjmqdo"
+    }
+  ],
   "recent_x_posts": [
     {
       "pub_date": "2026-12-04",
