@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-06 03:38:02",
+  "updated_at": "2026-12-07 03:38:02",
   "game_events": [
     {
       "type": "イベント",
@@ -53,13 +53,6 @@
       "url": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE1JVVVyYmVXb19Rd1k0Um54V3prampzZ1FsSk5pYmlfOXM1bGpFYU82elFteTRVd2tHQ3YwRmp6YjBIU1l4OWpaQ2oteGhTRFNseFZNVA?oc=5"
     },
     {
-      "title": "ブルーアーカイブ 5周年スタンプラリー（金沢さんぽ♪）",
-      "start_date": "2026-11-13",
-      "end_date": "2026-12-13",
-      "note": "石川県金沢市内での周遊スタンプラリー",
-      "url": "https://bluearchive-5thstamp.jp/kanazawa/"
-    },
-    {
       "title": "ブルーアーカイブ × 博多 5周年スタンプラリー",
       "start_date": "2026-12-25",
       "end_date": null,
@@ -75,6 +68,10 @@
     }
   ],
   "recent_x_posts": [
+    {
+      "pub_date": "2026-12-06",
+      "summary": "【イベント復刻開催予告】スズミさんとレイサさん（魔法少女ヘヴィキャリバーズ）が登場するイベントの復刻開催が予告されました。"
+    },
     {
       "pub_date": "2026-12-04",
       "summary": "【ぶるーあーかいぶっ！】第301話が公開され、廊下で転びそうになったマナミの様子が描かれました。"
