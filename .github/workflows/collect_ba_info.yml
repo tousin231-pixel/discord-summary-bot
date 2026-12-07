@@ -1,13 +1,10 @@
 name: Collect Blue Archive Info
 
 on:
-  schedule:
-    # 毎日 JST 06:00 (UTC 21:00) と JST 18:00 (UTC 09:00) に実行する例
-    - cron: '0 21,9 * * *'
-  workflow_dispatch: # 手動実行ボタンを有効化
+  workflow_dispatch: # GASからのトリガー＆手動実行用
 
 permissions:
-  contents: write # data/ba_clean_summary.json をコミット・プッシュするために必須
+  contents: write
 
 jobs:
   collect-and-update:
