@@ -9,6 +9,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import tomllib
 
+from bs4 import BeautifulSoup
 from google import genai
 from google.genai import types
 import requests
@@ -111,8 +112,92 @@ def enrich_missing_end_dates(prev_clean_data: dict | None) -> dict | None:
 
 
 # =========================================================
-# 3. データ収集モジュール
+# 3. データ収集モジュール (Wiki優先 + 公式API/RSS補完)
 # =========================================================
+
+def fetch_wiki_events() -> dict:
+    """bluearchive.wikiru.jp から開催中・開催予定のイベント一覧を取得（最優先ソース）"""
+    base_url = "https://bluearchive.wikiru.jp/"
+    url = f"{base_url}?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
+
+    try:
+        res = requests.get(url, headers=BROWSER_HEADERS, timeout=HTTP_TIMEOUT)
+        if res.status_code != 200:
+            print(f"  ⚠️ [Wiki取得] ステータスコード異常 ({res.status_code}) → 公式HP・前回JSONから補完します", flush=True)
+            return {"status": "error", "reason": f"HTTP {res.status_code}", "items": []}
+
+        res.encoding = res.apparent_encoding or "utf-8"
+        soup = BeautifulSoup(res.text, "html.parser")
+        body_div = soup.find("div", id="body") or soup
+
+        extracted_items = []
+        seen_texts = set()
+
+        # 「開催中のイベント」セクションを優先探索（報酬受け取り期間や過去のイベントは除外）
+        start_heading = None
+        for h in body_div.find_all(["h2", "h3", "h4", "p", "strong"]):
+            if "開催中のイベント" in h.get_text():
+                start_heading = h
+                break
+
+        def _extract_from_tag(tag):
+            t = tag.get_text(separator=" ", strip=True)
+            if not t or len(t) < 5 or ("～" not in t and "~" not in t):
+                return
+            if t in seen_texts:
+                return
+            seen_texts.add(t)
+
+            link_url = url
+            a_tag = tag.find("a", href=True)
+            if a_tag:
+                href = a_tag["href"]
+                if href.startswith("http"):
+                    link_url = href
+                elif href.startswith("?"):
+                    link_url = f"{base_url}{href}"
+
+            extracted_items.append({"raw_text": t, "url": link_url})
+
+        if start_heading:
+            curr = start_heading
+            while curr:
+                curr = curr.find_next_sibling()
+                if not curr:
+                    break
+
+                text_content = curr.get_text()
+                # 報酬受け取り期間や終了済みセクションに到達したら打ち切り
+                if any(k in text_content for k in ["報酬受け取り期間", "過去のイベント", "終了したイベント"]):
+                    break
+                if curr.name in ["h2", "h3", "h4"] and any(k in text_content for k in ["過去", "終了"]):
+                    break
+
+                items = curr.find_all(["li", "tr"])
+                if not items and curr.name in ["li", "tr", "p"]:
+                    items = [curr]
+
+                for item in items:
+                    _extract_from_tag(item)
+
+        # 見出し構造が変わっていた場合のフォールバック探索
+        if not extracted_items:
+            for tag in body_div.find_all(["tr", "li"]):
+                t = tag.get_text(separator=" ", strip=True)
+                if not any(k in t for k in ["過去", "終了", "2021", "2022", "2023", "2024", "2025"]):
+                    _extract_from_tag(tag)
+
+        if not extracted_items:
+            print("  ⚠️ [Wiki取得] ページ構造変更または該当0件 → 公式HP・前回JSONから補完します", flush=True)
+            return {"status": "empty", "reason": "no_items_parsed", "items": []}
+
+        print(f"  └ [Wiki取得成功] {len(extracted_items)} 件のイベント行を抽出（最優先ソースとして採用）", flush=True)
+        return {"status": "ok", "items": extracted_items}
+
+    except Exception as e:
+        print(f"  ⚠️ [Wiki取得エラー] {e} → 公式HP・前回JSONから補完します", flush=True)
+        return {"status": "error", "reason": str(e), "items": []}
+
 
 def fetch_official_news(limit: int = 12) -> list[dict]:
     list_api_url = f"https://api-web.bluearchive.jp/api/news/list?typeId=0&pageNum={limit}&pageIndex=1"
@@ -133,7 +218,6 @@ def fetch_official_news(limit: int = 12) -> list[dict]:
             pub_time = ""
             if pub_time_raw:
                 try:
-                    # ミリ秒エポックまたはISO文字列に対応
                     if isinstance(pub_time_raw, (int, float)):
                         ts = pub_time_raw / 1000.0 if pub_time_raw > 1e11 else pub_time_raw
                         pub_time = datetime.fromtimestamp(ts, tz=JST).strftime("%Y-%m-%d %H:%M")
@@ -285,24 +369,38 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
         http_options={"timeout": GEMINI_HTTP_TIMEOUT_MS},
     )
 
+    wiki_ok = raw_data.get("wiki_events", {}).get("status") == "ok"
+    source_priority_instruction = (
+        """- **【最優先】`wiki_events`（wikiru.jp）の取得に成功しています！**
+    - ゲーム内イベント・総力戦・大決戦・合火演・ガチャの開催期間や名称は、**`wiki_events` の情報を絶対的な正（最優先）**として採用してください。
+    - Wikiに年号が省略されている日付は、現在日時【""" + now_jst_str + """】を基準に正しい年（年跨ぎ含む）を補完してください。
+    - Wikiに載っていないメンテナンス情報や新規告知のみ、`official_news` や `prevCleanData` から補完してください。"""
+        if wiki_ok
+        else """- **⚠️ 今回は Wiki（wikiru.jp）からの取得がブロック/失敗しました。**
+    - 代わりに **`official_news`（公式HP詳細）と `prevCleanData`（前回精査済みデータ）** を組み合わせて、現在開催中・開催予定の `game_events` を漏れなく構築・維持してください。"""
+    )
+
     prev_json_str = json.dumps(prev_clean_data, ensure_ascii=False) if prev_clean_data else "なし（初回実行）"
     raw_json_str = json.dumps(raw_data, ensure_ascii=False)
 
     prompt = f"""
 あなたは「ブルーアーカイブ」の情報整理アシスタントです。
 現在日時（JST）は【{now_jst_str}】です。
-【前回の精査済みデータ】をベースにしつつ、【今回の収集生データ】から見つかった新情報や続報（終了日の判明など）を統合（マージ）し、現在有効な最新状態のJSONのみを出力してください。Markdownのコードブロック（```json 等）は付けず、純粋なJSON文字列のみを返してください。
+【前回の精査済みデータ】をベースにしつつ、【今回の収集生データ】から見つかった最新情報を統合（マージ）し、現在有効な最新状態のJSONのみを出力してください。Markdownのコードブロック（```json 等）は付けず、純粋なJSON文字列のみを返してください。
+
+【情報ソースの優先順位（最重要）】
+{source_priority_instruction}
 
 【統合（マージ）＆精査ルール】
-1. **既存データの引き継ぎと重複排除（最重要）**
-  - 【前回の精査済みデータ】にある `game_events` や `real_events` は、**終了日時が現在日時【{now_jst_str}】を過ぎていない限り必ず引き継いで残して**ください（今回の生データから押し出されて消えていても消さないこと）。
-  - 同じイベント・コラボが前回と今回の両方にある場合は、重複させず1つにまとめ、より新しい情報・詳細な日付（`null` だった終了日が判明した場合など）で上書き更新してください。
+1. **既存データの引き継ぎと重複排除**
+  - 【前回の精査済みデータ】にある `game_events` や `real_events` は、**終了日時が現在日時【{now_jst_str}】を過ぎていない限り引き継いで残して**ください（ただし Wiki の最新情報で終了日時が修正されている場合は Wiki 側を優先して上書き）。
+  - 同じイベント・コラボが複数ソースにある場合は重複させず1つにまとめ、より正確な日時で更新してください。
   - 終了日時が【{now_jst_str}】をすでに過ぎている項目は除外してください。
 
 2. **game_events（ゲーム内イベント・総力戦・大決戦・合同火力演習・ガチャ・メンテ等）**
-  - イベント本編が終わっていても「報酬交換期間」がまだ残っている場合は、タイトルに「（報酬交換期間）」と付けて残してください。
+  - イベントの終了日時（`end_dt`）は、必ず**イベント本編（AP消費・ステージ周回ができる期間）の終了日時**を設定してください。**ショップの「報酬交換期間」は含めないでください**（誤解を防ぐため、本編終了後はリストから除外）。
   - メンテナンスのお知らせ記事の中に「新イベント開催」「総力戦予告」「ガチャ開催」等の情報が含まれている場合は、それぞれ独立したイベント項目として分解して抽出してください。
-  - 開始日時（start_dt）と終了日時（end_dt）は必ず `YYYY-MM-DD HH:mm` 形式に正規化してください（不明時のみ `null`）。
+  - 開始日時（`start_dt`）と終了日時（`end_dt`）は必ず `YYYY-MM-DD HH:mm` 形式に正規化してください（不明時のみ `null`）。
 
 3. **real_events（スタンプラリー・リアルコラボ・ふぇす・キャンペーン等）**
   - 開催中またはこれから開催されるものを保持してください。
@@ -310,7 +408,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
   - `_fetched_article_snippet` が付与されている項目は、その本文テキストの中から開催終了日（`end_date`）を読み取って更新し、出力JSONからは `_fetched_article_snippet` キーを削除してください。
 
 4. **recent_videos（公式YouTube新着動画）**
-  - 公開日時が現在日時から**過去48時間以内**の動画のみを抽出してください。
+  - 2日連続で同じ動画が紹介されるのを防ぐため、公開日時が現在日時から**過去26時間以内**の動画のみを抽出してください。
 
 5. **recent_x_posts（公式Xの新着・注目ポスト）**
   - アカウントトップページのようなノイズを除外し、直近1週間以内の具体的な告知を最大5件まで要約して抽出してください。
@@ -318,6 +416,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
 【出力JSONスキーマ】
 {{
   "updated_at": "{now_jst_str}",
+  "wiki_used": {"true" if wiki_ok else "false"},
   "game_events": [
     {{
       "type": "イベント | バトル(総力戦/大決戦/合火演等) | ピックアップ募集 | メンテナンス | その他",
@@ -408,10 +507,11 @@ def main():
     prev_clean_data = load_prev_clean_data(CLEAN_FILE_PATH)
     prev_clean_data = enrich_missing_end_dates(prev_clean_data)
 
-    # 1. 各ソースから生データを収集
-    print("[1/3] 公式HP・YouTube・GoogleニュースRSSから情報収集中...", flush=True)
+    # 1. 各ソースから生データを収集（Wikiを最優先ソースとして取得し、公式HP・RSSで補完）
+    print("[1/3] Wiki・公式HP・YouTube・GoogleニュースRSSから情報収集中...", flush=True)
     raw_data = {
         "updated_at": now_jst_str,
+        "wiki_events": fetch_wiki_events(),
         "official_news": fetch_official_news(12),
         "youtube_videos": fetch_official_youtube(8),
         "rss_topics": fetch_google_rss_queries(),
