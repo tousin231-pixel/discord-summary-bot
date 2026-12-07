@@ -216,7 +216,7 @@ def extract_message_text(msg: dict) -> str:
 # =========================================================
 
 def load_clean_summary_json(json_path: str = CLEAN_SUMMARY_JSON_PATH):
-    """GASが更新したJSONを読み込み、(ショートテキスト, リマインド用リスト, 画像描画用アイテムリスト) を返す"""
+    """精査済みJSONを読み込み、(ショートテキスト, リマインド用リスト, 画像描画用アイテムリスト) を返す"""
     if not os.path.exists(json_path):
         print(f"  ⚠️ [JSON読込エラー] {json_path} が見つかりません。", flush=True)
         return "新着動画や特別なお知らせはありません。", [], []
@@ -239,6 +239,10 @@ def load_clean_summary_json(json_path: str = CLEAN_SUMMARY_JSON_PATH):
             start_str = ev.get("start_dt")
             end_str = ev.get("end_dt")
 
+            # ★修正2: 「報酬交換期間」のみの項目は誤解防止のためタイムライン画像・リマインドから除外
+            if "報酬交換" in title or ev_type == "報酬交換":
+                continue
+
             start_dt = None
             end_dt = None
 
@@ -256,7 +260,6 @@ def load_clean_summary_json(json_path: str = CLEAN_SUMMARY_JSON_PATH):
                 except ValueError:
                     pass
 
-            # タイムライン画像用のアイテムに追加
             timeline_items.append({
                 "category": ev_type,
                 "title": title,
@@ -264,10 +267,8 @@ def load_clean_summary_json(json_path: str = CLEAN_SUMMARY_JSON_PATH):
                 "end_dt": end_dt,
             })
 
-            # リマインド判定用（ゲーム内のイベント・バトル本体のみ。報酬交換やガチャは除外）
             is_remind_target = (
                 ev_type in ["イベント", "バトル"]
-                and "報酬交換" not in title
                 and "アンケート" not in title
             )
             if is_remind_target:
@@ -283,7 +284,7 @@ def load_clean_summary_json(json_path: str = CLEAN_SUMMARY_JSON_PATH):
                     "end_dt": end_dt,
                 })
 
-        # 2. コラボ・スタンプラリー（タイムライン画像にのみ載せる）
+        # 2. コラボ・スタンプラリー
         for rev in data.get("real_events", []):
             title = rev.get("title", "")
             s_date = rev.get("start_date")
@@ -311,14 +312,23 @@ def load_clean_summary_json(json_path: str = CLEAN_SUMMARY_JSON_PATH):
                 "end_dt": end_dt,
             })
 
-        # 3. テキスト用（スリム化のため直近のYouTube動画と重要Xポストのみ抽出）
+        # 3. テキスト用（★修正1: 2日連続掲載を防ぐため過去26時間以内の動画のみ抽出）
         short_topics = []
         recent_videos = data.get("recent_videos", [])
-        for vid in recent_videos[:2]:
+        for vid in recent_videos:
             pub = vid.get("published", "")
             title = vid.get("title", "")
             url = vid.get("url", "")
+            if pub:
+                try:
+                    pub_dt = datetime.strptime(pub, "%Y-%m-%d %H:%M").replace(tzinfo=JST)
+                    if (today_dt - pub_dt).total_seconds() > 26 * 3600:
+                        continue
+                except ValueError:
+                    pass
             short_topics.append(f"・🎬 {title} ({pub[5:]})\n  {url}".strip())
+            if len(short_topics) >= 2:
+                break
 
         recent_x = data.get("recent_x_posts", [])
         for xp in recent_x[:2]:
@@ -370,9 +380,9 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     now_jst = get_now_jst()
     today_date = now_jst.date()
 
-    # 表示ウィンドウ：3日前 〜 18日後（計22日間）
+# 表示ウィンドウ：3日前 〜 17日後（計21日間＝3の倍数で等間隔にする）
     window_start_date = today_date - timedelta(days=3)
-    total_days = 22
+    total_days = 21
     window_end_date = window_start_date + timedelta(days=total_days - 1)
 
     # レイアウト定数
@@ -435,15 +445,21 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         draw.rectangle([0, y0, width, y1], fill=row_bg)
         draw.line([0, y1, width, y1], fill=grid_color, width=1)
 
-    # 4. 日付縦グリッド＆週末ハイライト＆日付ラベル
+# 4. 日付縦グリッド＆週末ハイライト＆日付ラベル
     weekday_names = ["月", "火", "水", "木", "金", "土", "日"]
     for d_idx in range(total_days):
         cur_date = window_start_date + timedelta(days=d_idx)
         x0 = left_col_width + d_idx * day_width
         x1 = x0 + day_width
 
+        # 今日の列をうっすらハイライト
+        if cur_date == today_date:
+            draw.rectangle(
+                [x0, header_height, x1, height - footer_height],
+                fill=(255, 243, 242),
+            )
         # 土日の薄い網掛け
-        if cur_date.weekday() >= 5:
+        elif cur_date.weekday() >= 5:
             draw.rectangle(
                 [x0, header_height, x1, height - footer_height],
                 fill=weekend_bg,
@@ -451,9 +467,9 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
 
         draw.line([x0, 54, x0, height - footer_height], fill=grid_color, width=1)
 
-        # 日付テキスト（2日おき、または今日・水曜日は必ず表示）
-        is_today = (cur_date == today_date)
-        if is_today or cur_date.weekday() == 2 or d_idx % 2 == 0:
+        # ★修正3: 完全に3日おきの等間隔で描画し、隣同士の文字潰れを防止
+        if d_idx % 3 == 0:
+            is_today = (cur_date == today_date)
             label = f"{cur_date.month}/{cur_date.day}"
             w_label = weekday_names[cur_date.weekday()]
             label_color = today_line_color if is_today else (
@@ -461,8 +477,8 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
                     (40, 100, 200) if cur_date.weekday() == 5 else text_dark
                 )
             )
-            draw.text((x0 + 3, 58), label, fill=label_color, font=font_day)
-            draw.text((x0 + 6, 74), f"({w_label})", fill=label_color, font=font_sub)
+            draw.text((x0 + 4, 58), label, fill=label_color, font=font_day)
+            draw.text((x0 + 7, 74), f"({w_label})", fill=label_color, font=font_sub)
 
     # 左カラムとチャート部の境界線
     draw.line([left_col_width, 54, left_col_width, height - footer_height], fill=(180, 194, 212), width=2)
