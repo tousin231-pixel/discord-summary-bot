@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-07 03:38:02",
+  "updated_at": "2026-12-07 20:42:19",
   "game_events": [
     {
       "type": "イベント",
@@ -42,6 +42,13 @@
       "start_dt": "2026-12-10 11:00",
       "end_dt": "2026-12-16 23:59",
       "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9jdk5DckpKai1lRlRsbVQ1SmVpRGpxdGdITUMyVXZhb19iTWFlUXJBWU5xLUhULXRldXY4ZW5xd1dMckc1dzUtRGR4ZXRURnl3dVQ5eVlVX1hHOEp4NnlwWVZpWEt0QQ?oc=5"
+    },
+    {
+      "type": "バトル(総力戦/大決戦/合火演等)",
+      "title": "合同火力演習「突破演習」",
+      "start_dt": "2026-12-09 17:00",
+      "end_dt": null,
+      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5"
     }
   ],
   "real_events": [
@@ -58,19 +65,34 @@
       "end_date": null,
       "note": "博多での5周年スタンプラリー開催",
       "url": "https://news.google.com/rss/articles/CBMijwFBVV95cUxQN3ZiaTFJRFRlc090c3VBczZEc1NiMTlRY0lsendiMV80OWFsMVdoN0tETzNxVGYyRHcwZzVLRkJvd3JXaFNoZFlmRG1SU1N4Njdfd1p2YnFDSWxqbVBNbGc4d014TTJHU3ZWVy0xSzZUVDZDMndqWWVOWmdqZy1VemdpM1dTLW9pUGdOTWRtSQ?oc=5"
+    },
+    {
+      "title": "ブルーアーカイブ×Jリーグ コラボイベント",
+      "start_date": "2026-12-13",
+      "end_date": "2026-12-13",
+      "note": "各クラブ試合会場でのコラボイベント実施（京都サンガF.C.、名古屋グランパス等）",
+      "url": "https://news.google.com/rss/articles/CBMiU0FVX3lxTE1PM2M3NmJPYklxVTdnZkVPZmh0YURyRmtZekpSSkoxV2lWVXFHSFlpNDRVRDBWanpEampOTFpiRURhQzNzODI0MVJtQWFLVmY1NFRz?oc=5"
     }
   ],
   "recent_videos": [
     {
-      "published": "2026-12-01 19:00",
-      "title": "【ゲスト：大葵梨央（ウララ役）】ブルアカらじお！ #138 （2026年12月1日配信）",
-      "url": "https://www.youtube.com/watch?v=GbzS6Hjmqdo"
+      "published": "2026-12-07 08:00",
+      "title": "先生、ちょっとお時間頂きますの！ #11",
+      "url": "https://www.youtube.com/shorts/hv8vkF58L7Q"
     }
   ],
   "recent_x_posts": [
     {
+      "pub_date": "2026-12-07",
+      "summary": "【生徒紹介】トリニティ自警団の潜入捜査のため悪の幹部役を務めることになった「シミコ（マジカル）」の紹介と、声優サイン色紙プレゼントキャンペーンが開始されました。"
+    },
+    {
       "pub_date": "2026-12-06",
       "summary": "【イベント復刻開催予告】スズミさんとレイサさん（魔法少女ヘヴィキャリバーズ）が登場するイベントの復刻開催が予告されました。"
+    },
+    {
+      "pub_date": "2026-12-05",
+      "summary": "【合同火力演習・予告】2026年12月9日(水)メンテナンス終了後より、合同火力演習「突破演習」が開催されることが発表されました。"
     },
     {
       "pub_date": "2026-12-04",
@@ -79,14 +101,6 @@
     {
       "pub_date": "2026-12-03",
       "summary": "【あおはるレコード】第189話が公開され、ウララとの演劇の台本読みのお手伝いが描かれました。"
-    },
-    {
-      "pub_date": "2026-12-02",
-      "summary": "【お祝いイラスト】油锅なべる先生によるイベント「踊らされし芸術～象牙の塔と招かれざる客～」のお祝いイラストが公開されました。"
-    },
-    {
-      "pub_date": "2026-12-01",
-      "summary": "【カレンダー】2026年最後の誕生日カレンダーが公開されました。"
     }
   ]
 }
