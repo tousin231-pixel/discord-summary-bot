@@ -1,12 +1,11 @@
 {
-  "updated_at": "2026-12-08 03:23:14",
-  "wiki_used": true,
+  "updated_at": "2026-12-08 03:38:03",
   "game_events": [
     {
       "type": "イベント",
-      "title": "【イベント】「踊らされし芸術～象牙の塔と招かれざる客～」",
+      "title": "【イベント】「踊らされし芸術～象牙の塔と招かれざる客～」（報酬交換期間）",
       "start_dt": "2026-11-25 11:00",
-      "end_dt": "2026-12-09 10:59",
+      "end_dt": "2026-12-16 10:59",
       "url": "https://bluearchive.jp/news/newsJump/718"
     },
     {
@@ -21,7 +20,7 @@
       "title": "総力戦「屋内戦・ホド」",
       "start_dt": "2026-12-02 11:00",
       "end_dt": "2026-12-09 03:59",
-      "url": "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
+      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9jdk5DckpKai1lRlRsbVQ1SmVpRGpxdGdITUMyVXZhb19iTWFlUXJBWU5xLUhULXRldXY4ZW5xd1dMckc1dzUtRGR4ZXRURnl3dVQ5eVlVX1hHOEp4NnlwWVZpWEt0QQ?oc=5"
     },
     {
       "type": "その他",
@@ -32,13 +31,6 @@
     },
     {
       "type": "バトル(総力戦/大決戦/合火演等)",
-      "title": "制約解除決戦「コクマー」（重装甲）",
-      "start_dt": "2026-11-26 11:00",
-      "end_dt": "2026-12-23 03:59",
-      "url": "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
-    },
-    {
-      "type": "バトル(総力戦/大決戦/合火演等)",
       "title": "新規戦闘コンテンツ「仮想適性試験BETA」",
       "start_dt": "2026-10-28 19:00",
       "end_dt": "2026-12-23 10:59",
@@ -46,17 +38,17 @@
     },
     {
       "type": "バトル(総力戦/大決戦/合火演等)",
-      "title": "大決戦「市街地戦・KAITEN FX Mk.0」",
-      "start_dt": "2026-12-10 11:00",
-      "end_dt": "2026-12-16 23:59",
+      "title": "合同火力演習「突破演習」",
+      "start_dt": "2026-12-09 19:00",
+      "end_dt": null,
       "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5"
     },
     {
       "type": "バトル(総力戦/大決戦/合火演等)",
-      "title": "合同火力演習「突破演習」",
-      "start_dt": "2026-12-09 17:00",
-      "end_dt": null,
-      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5"
+      "title": "大決戦「市街地戦・KAITEN FX Mk.0」",
+      "start_dt": "2026-12-10 11:00",
+      "end_dt": "2026-12-16 23:59",
+      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9jdk5DckpKai1lRlRsbVQ1SmVpRGpxdGdITUMyVXZhb19iTWFlUXJBWU5xLUhULXRldXY4ZW5xd1dMckc1dzUtRGR4ZXRURnl3dVQ5eVlVX1hHOEp4NnlwWVZpWEt0QQ?oc=5"
     }
   ],
   "real_events": [
@@ -68,18 +60,18 @@
       "url": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE1JVVVyYmVXb19Rd1k0Um54V3prampzZ1FsSk5pYmlfOXM1bGpFYU82elFteTRVd2tHQ3YwRmp6YjBIU1l4OWpaQ2oteGhTRFNseFZNVA?oc=5"
     },
     {
+      "title": "ブルーアーカイブ×Jリーグ コラボイベント",
+      "start_date": "2026-12-13",
+      "end_date": "2026-12-13",
+      "note": "京都サンガF.C.、名古屋グランパス等でのコラボ試合イベント開催",
+      "url": "https://news.google.com/rss/articles/CBMiU0FVX3lxTE1PM2M3NmJPYklxVTdnZkVPZmh0YURyRmtZekpSSkoxV2lWVXFHSFlpNDRVRDBWanpEampOTFpiRURhQzNzODI0MVJtQWFLVmY1NFRz?oc=5"
+    },
+    {
       "title": "ブルーアーカイブ × 博多 5周年スタンプラリー",
       "start_date": "2026-12-25",
       "end_date": null,
       "note": "博多での5周年スタンプラリー開催",
       "url": "https://news.google.com/rss/articles/CBMijwFBVV95cUxQN3ZiaTFJRFRlc090c3VBczZEc1NiMTlRY0lsendiMV80OWFsMVdoN0tETzNxVGYyRHcwZzVLRkJvd3JXaFNoZFlmRG1SU1N4Njdfd1p2YnFDSWxqbVBNbGc4d014TTJHU3ZWVy0xSzZUVDZDMndqWWVOWmdqZy1VemdpM1dTLW9pUGdOTWRtSQ?oc=5"
-    },
-    {
-      "title": "ブルーアーカイブ×Jリーグ コラボイベント",
-      "start_date": "2026-12-13",
-      "end_date": "2026-12-13",
-      "note": "各クラブ試合会場でのコラボイベント実施（京都サンガF.C.、名古屋グランパス等）",
-      "url": "https://news.google.com/rss/articles/CBMiU0FVX3lxTE1PM2M3NmJPYklxVTdnZkVPZmh0YURyRmtZekpSSkoxV2lWVXFHSFlpNDRVRDBWanpEampOTFpiRURhQzNzODI0MVJtQWFLVmY1NFRz?oc=5"
     }
   ],
   "recent_videos": [
@@ -92,7 +84,11 @@
   "recent_x_posts": [
     {
       "pub_date": "2026-12-07",
-      "summary": "【生徒紹介】トリニティ自警団の潜入捜査のため悪の幹部役を務めることになった「シミコ（マジカル）」の紹介と、声優サイン色紙プレゼントキャンペーンが開始されました。"
+      "summary": "【生徒紹介】トリニティ自警団の潜入捜査に協力するため悪の幹部役を引き受けることになった「シミコ(マジカル)」の生徒紹介が公開されました。"
+    },
+    {
+      "pub_date": "2026-12-07",
+      "summary": "【キャンペーン】円堂シミコ(マジカル)役・富田美憂さんのサイン入り色紙が当たるプレゼントキャンペーンが開始されました。"
     },
     {
       "pub_date": "2026-12-06",
@@ -100,15 +96,11 @@
     },
     {
       "pub_date": "2026-12-05",
-      "summary": "【合同火力演習・予告】2026年12月9日(水)メンテナンス終了後より、合同火力演習「突破演習」が開催されることが発表されました。"
+      "summary": "【合同火力演習・予告】2026年12月9日(水)メンテナンス終了後より、合同火力演習「突破演習」の開催が予告されました。"
     },
     {
       "pub_date": "2026-12-04",
       "summary": "【ぶるーあーかいぶっ！】第301話が公開され、廊下で転びそうになったマナミの様子が描かれました。"
-    },
-    {
-      "pub_date": "2026-12-03",
-      "summary": "【あおはるレコード】第189話が公開され、ウララとの演劇の台本読みのお手伝いが描かれました。"
     }
   ]
 }
