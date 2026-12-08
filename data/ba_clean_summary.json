@@ -1,7 +1,35 @@
 {
-  "updated_at": "2026-12-08 15:03:19",
+  "updated_at": "2026-12-09 00:53:33",
   "wiki_used": true,
   "game_events": [
+    {
+      "type": "イベント",
+      "title": "イベント「踊らされし芸術～象牙の塔と招かれざる客～」",
+      "start_dt": "2026-11-25 19:00",
+      "end_dt": "2026-12-09 10:59",
+      "url": "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
+    },
+    {
+      "type": "バトル(総力戦/大決戦/合火演等)",
+      "title": "総力戦「屋内戦・ホド」",
+      "start_dt": "2026-12-02 11:00",
+      "end_dt": "2026-12-09 03:59",
+      "url": "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
+    },
+    {
+      "type": "ピックアップ募集",
+      "title": "ピックアップ募集「猛き狩人の先導者」★3「マナミ」、ピックアップ募集「夢幻の園の茨姫」★3「ウララ」",
+      "start_dt": "2026-11-25 19:00",
+      "end_dt": "2026-12-09 10:59",
+      "url": "https://bluearchive.jp/news/newsJump/716"
+    },
+    {
+      "type": "メンテナンス",
+      "title": "メンテナンスのお知らせ（12/9 11:00 - 17:00予定）",
+      "start_dt": "2026-12-09 11:00",
+      "end_dt": "2026-12-09 17:00",
+      "url": "https://bluearchive.jp/news/newsJump/720"
+    },
     {
       "type": "イベント",
       "title": "【復刻イベント】「魔法少女ヘヴィキャリバー～エラの野望と正義の資格～」",
@@ -21,14 +49,14 @@
       "title": "合同火力演習「突破演習」",
       "start_dt": "2026-12-09 17:00",
       "end_dt": "2026-12-16 03:59",
-      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5"
+      "url": "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
     },
     {
       "type": "バトル(総力戦/大決戦/合火演等)",
       "title": "大決戦「市街地戦・KAITEN FX Mk.0」",
       "start_dt": "2026-12-16 11:00",
       "end_dt": "2026-12-23 03:59",
-      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9jdk5DckpKai1lRlRsbVQ1SmVpRGpxdGdITUMyVXZhb19iTWFlUXJBWU5xLUhULXRldXY4ZW5xd1dMckc1dzUtRGR4ZXRURnl3dVQ5eVlVX1hHOEp4NnlwWVZpWEt0QQ?oc=5"
+      "url": "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
     },
     {
       "type": "バトル(総力戦/大決戦/合火演等)",
@@ -70,12 +98,16 @@
   ],
   "recent_videos": [
     {
-      "published": "2026-12-07 08:00",
-      "title": "先生、ちょっとお時間頂きますの！ #11",
-      "url": "https://www.youtube.com/shorts/hv8vkF58L7Q"
+      "published": "2026-12-08 19:00",
+      "title": "ブルアカらじお！ #139 （2026年12月8日配信）",
+      "url": "https://www.youtube.com/watch?v=O9tsRVLNtuU"
     }
   ],
   "recent_x_posts": [
+    {
+      "pub_date": "2026-12-08",
+      "summary": "【生徒紹介】STRIKER「シミコ(マジカル)」のスキル詳細が公開されました。"
+    },
     {
       "pub_date": "2026-12-07",
       "summary": "【生徒紹介】トリニティ自警団の潜入捜査に協力するため悪の幹部役を引き受けることになった「シミコ(マジカル)」の生徒紹介が公開されました。"
@@ -86,15 +118,11 @@
     },
     {
       "pub_date": "2026-12-06",
-      "summary": "【イベント復刻開催予告】スズミさんとレイサさん（魔法少女ヘヴィキャリバーズ）が登場するイベントの復刻開催が予告されました。"
+      "summary": "【イベント復刻開催予告】スズミさんとレイサさんが登場するイベント「魔法少女ヘヴィキャリバー～エラの野望と正義の資格～」の復刻開催が予告されました。"
     },
     {
       "pub_date": "2026-12-05",
       "summary": "【合同火力演習・予告】2026年12月9日(水)メンテナンス終了後より、合同火力演習「突破演習」の開催が予告されました。"
-    },
-    {
-      "pub_date": "2026-12-04",
-      "summary": "【ぶるーあーかいぶっ！】第301話が公開され、廊下で転びそうになったマナミの様子が描かれました。"
     }
   ]
 }
