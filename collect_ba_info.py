@@ -1,5 +1,5 @@
 import builtins
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 import json
 import os
 import random
@@ -24,6 +24,7 @@ if os.path.exists("secrets.toml"):
         secrets = tomllib.load(f)
 
 GEMINI_API_KEY = secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+BA_SHARED_CALENDAR_ICS_URL = secrets.get("BA_SHARED_CALENDAR_ICS_URL") or os.environ.get("BA_SHARED_CALENDAR_ICS_URL")
 
 RAW_FILE_PATH = "data/ba_raw_info.json"
 CLEAN_FILE_PATH = "data/ba_clean_summary.json"
@@ -113,94 +114,106 @@ def enrich_missing_end_dates(prev_clean_data: dict | None) -> dict | None:
 
 
 # =========================================================
-# 3. データ収集モジュール (Wiki優先 + 公式API/RSS補完)
+# 3. データ収集モジュール (1:Wiki優先 + 2〜5:公式API/YT/X/RSS補完)
 # =========================================================
 
 def fetch_wiki_events() -> dict:
-    """bluearchive.wikiru.jp から開催中・開催予定のイベント一覧を取得（最優先ソース）"""
+    """1. bluearchive.wikiru.jp から開催中・開催予定のイベント・募集・生放送を取得（最優先ソース）"""
     base_url = "https://bluearchive.wikiru.jp/"
-    url = f"{base_url}?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
+    urls_to_check = [
+        ("イベント一覧", f"{base_url}?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"),
+        ("トップページ", base_url),
+    ]
 
-    try:
-        res = requests.get(url, headers=BROWSER_HEADERS, timeout=HTTP_TIMEOUT)
-        if res.status_code != 200:
-            print(f"  ⚠️ [Wiki取得] ステータスコード異常 ({res.status_code}) → 公式HP・前回JSONから補完します", flush=True)
-            return {"status": "error", "reason": f"HTTP {res.status_code}", "items": []}
+    extracted_items = []
+    seen_texts = set()
+    any_success = False
 
-        res.encoding = res.apparent_encoding or "utf-8"
-        soup = BeautifulSoup(res.text, "html.parser")
-        body_div = soup.find("div", id="body") or soup
+    for page_label, url in urls_to_check:
+        try:
+            res = requests.get(url, headers=BROWSER_HEADERS, timeout=HTTP_TIMEOUT)
+            if res.status_code != 200:
+                print(f"  ⚠️ [Wiki取得:{page_label}] HTTP {res.status_code}", flush=True)
+                continue
 
-        extracted_items = []
-        seen_texts = set()
+            any_success = True
+            res.encoding = res.apparent_encoding or "utf-8"
+            soup = BeautifulSoup(res.text, "html.parser")
+            body_div = soup.find("div", id="body") or soup
 
-        # 「開催中のイベント」セクションを優先探索（報酬受け取り期間や過去のイベントは除外）
-        start_heading = None
-        for h in body_div.find_all(["h2", "h3", "h4", "p", "strong"]):
-            if "開催中のイベント" in h.get_text():
-                start_heading = h
-                break
-
-        def _extract_from_tag(tag):
-            t = tag.get_text(separator=" ", strip=True)
-            if not t or len(t) < 5 or ("～" not in t and "~" not in t):
-                return
-            if t in seen_texts:
-                return
-            seen_texts.add(t)
-
-            link_url = url
-            a_tag = tag.find("a", href=True)
-            if a_tag:
-                href = a_tag["href"]
-                if href.startswith("http"):
-                    link_url = href
-                elif href.startswith("?"):
-                    link_url = f"{base_url}{href}"
-
-            extracted_items.append({"raw_text": t, "url": link_url})
-
-        if start_heading:
-            curr = start_heading
-            while curr:
-                curr = curr.find_next_sibling()
-                if not curr:
-                    break
-
-                text_content = curr.get_text()
-                # 報酬受け取り期間や終了済みセクションに到達したら打ち切り
-                if any(k in text_content for k in ["報酬受け取り期間", "過去のイベント", "終了したイベント"]):
-                    break
-                if curr.name in ["h2", "h3", "h4"] and any(k in text_content for k in ["過去", "終了"]):
-                    break
-
-                items = curr.find_all(["li", "tr"])
-                if not items and curr.name in ["li", "tr", "p"]:
-                    items = [curr]
-
-                for item in items:
-                    _extract_from_tag(item)
-
-        # 見出し構造が変わっていた場合のフォールバック探索
-        if not extracted_items:
-            for tag in body_div.find_all(["tr", "li"]):
+            def _extract_from_tag(tag, section_hint: str = ""):
                 t = tag.get_text(separator=" ", strip=True)
-                if not any(k in t for k in ["過去", "終了", "2021", "2022", "2023", "2024", "2025"]):
-                    _extract_from_tag(tag)
+                if not t or len(t) < 5:
+                    return
+                # 期間表記(～)または生放送・開催予定の日時表記を含む行を対象
+                has_period = ("～" in t or "~" in t)
+                has_broadcast = any(k in t for k in ["生放送", "ブルアカらいぶ", "配信"]) and re.search(r"\d{1,2}/\d{1,2}", t)
+                if not (has_period or has_broadcast):
+                    return
+                # 過去・終了済み・常設コンテンツのノイズを除外
+                if any(k in t for k in ["報酬受け取り", "報酬交換", "過去のイベント", "終了したイベント", "キヴォトス巡回踏査"]):
+                    return
+                if t in seen_texts:
+                    return
+                seen_texts.add(t)
 
-        if not extracted_items:
-            print("  ⚠️ [Wiki取得] ページ構造変更または該当0件 → 公式HP・前回JSONから補完します", flush=True)
-            return {"status": "empty", "reason": "no_items_parsed", "items": []}
+                link_url = url
+                a_tag = tag.find("a", href=True)
+                if a_tag:
+                    href = a_tag["href"]
+                    if href.startswith("http"):
+                        link_url = href
+                    elif href.startswith("?"):
+                        link_url = f"{base_url}{href}"
 
-        print(f"  └ [Wiki取得成功] {len(extracted_items)} 件のイベント行を抽出（最優先ソースとして採用）", flush=True)
-        return {"status": "ok", "items": extracted_items}
+                extracted_items.append({
+                    "source_section": section_hint or page_label,
+                    "raw_text": t,
+                    "url": link_url,
+                })
 
-    except Exception as e:
-        print(f"  ⚠️ [Wiki取得エラー] {e} → 公式HP・前回JSONから補完します", flush=True)
-        return {"status": "error", "reason": str(e), "items": []}
+            # 「開催中のイベント」「開催予定」「ピックアップ」「生放送」などの見出し配下を走査
+            target_headings = ["開催中のイベント", "開催予定", "開催中", "ピックアップ", "生放送", "スケジュール"]
+            stop_headings = ["報酬受け取り", "報酬交換", "過去のイベント", "終了したイベント", "常設"]
+
+            for h in body_div.find_all(["h2", "h3", "h4", "p", "strong"]):
+                h_text = h.get_text(strip=True)
+                if any(k in h_text for k in target_headings) and not any(s in h_text for s in stop_headings):
+                    curr = h
+                    while curr:
+                        curr = curr.find_next_sibling()
+                        if not curr:
+                            break
+                        c_text = curr.get_text()
+                        if any(s in c_text for s in stop_headings):
+                            break
+                        if curr.name in ["h2", "h3", "h4"] and not any(k in c_text for k in target_headings):
+                            break
+
+                        items = curr.find_all(["li", "tr"])
+                        if not items and curr.name in ["li", "tr", "p"]:
+                            items = [curr]
+                        for item in items:
+                            _extract_from_tag(item, section_hint=h_text[:20])
+
+            time.sleep(0.5)
+        except Exception as e:
+            print(f"  ⚠️ [Wiki取得エラー:{page_label}] {e}", flush=True)
+
+    if not any_success:
+        print("  ⚠️ [Wiki取得] 全ページ取得失敗 → 公式HP・前回JSONから保険で補完します", flush=True)
+        return {"status": "error", "reason": "fetch_failed", "items": []}
+
+    if not extracted_items:
+        print("  ⚠️ [Wiki取得] 該当行0件 → 公式HP・前回JSONから保険で補完します", flush=True)
+        return {"status": "empty", "reason": "no_items_parsed", "items": []}
+
+    print(f"  └ [Wiki取得成功] {len(extracted_items)} 件のイベント・予定行を抽出（最優先ソース）", flush=True)
+    return {"status": "ok", "items": extracted_items}
 
 
 def fetch_official_news(limit: int = 12) -> list[dict]:
+    """2. 公式HP APIからお知らせ・メンテナンス詳細を取得（Wiki未掲載・障害時の保険）"""
     list_api_url = f"https://api-web.bluearchive.jp/api/news/list?typeId=0&pageNum={limit}&pageIndex=1"
     results = []
 
@@ -272,6 +285,7 @@ def fetch_official_news(limit: int = 12) -> list[dict]:
 
 
 def fetch_official_youtube(limit: int = 8) -> list[dict]:
+    """3. 公式YouTubeチャンネルのRSSから最新動画・生放送枠を取得"""
     channel_id = "UCmgf8DJrAXFnU7j3u0kklUQ"
     rss_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
     results = []
@@ -307,11 +321,12 @@ def fetch_official_youtube(limit: int = 8) -> list[dict]:
 
 
 def fetch_google_rss_queries() -> list[dict]:
+    """4. 公式Xポスト & 5. ブルアカ関連ニュース（リアルイベント・コラボ・グッズ等）を取得"""
     queries = [
         {"label": "公式Xポスト", "q": "site:x.com/Blue_ArchiveJP"},
         {
-            "label": "コラボ・スタンプラリー・リアルイベント",
-            "q": "ブルーアーカイブ (スタンプラリー OR コラボ OR ふぇす OR ポップアップ OR キャンペーン)",
+            "label": "コラボ・スタンプラリー・リアルイベント・グッズ",
+            "q": "ブルーアーカイブ (スタンプラリー OR コラボ OR ふぇす OR ポップアップ OR キャンペーン OR グッズ)",
         },
     ]
     results = []
@@ -334,10 +349,10 @@ def fetch_google_rss_queries() -> list[dict]:
             items = root.findall(".//item")
 
             articles = []
-            for el in items[:8]:
+            for el in items[:10]:
                 title = (el.findtext("title") or "").strip()
                 desc_raw = el.findtext("description") or ""
-                desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc_raw)).strip()[:200]
+                desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc_raw)).strip()[:250]
                 link = (el.findtext("link") or "").strip()
                 pub_date = (el.findtext("pubDate") or "").strip()
 
@@ -357,7 +372,151 @@ def fetch_google_rss_queries() -> list[dict]:
 
 
 # =========================================================
-# 4. Gemini API による情報精査・構造化
+# 4. 共有Googleカレンダー (.ics) 読込＆マージモジュール
+# =========================================================
+
+def _parse_ics_datetime(dt_str: str, is_end: bool = False) -> datetime | None:
+    dt_str = dt_str.strip()
+    try:
+        if len(dt_str) == 8 and dt_str.isdigit():
+            dt = datetime.strptime(dt_str, "%Y%m%d").replace(tzinfo=JST)
+            if is_end:
+                dt = dt - timedelta(days=1) + timedelta(hours=23, minutes=59)
+            return dt
+        if dt_str.endswith("Z"):
+            utc_dt = datetime.strptime(dt_str, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+            return utc_dt.astimezone(JST)
+        if "T" in dt_str:
+            return datetime.strptime(dt_str[:15], "%Y%m%dT%H%M%S").replace(tzinfo=JST)
+    except Exception:
+        return None
+    return None
+
+
+def apply_google_calendar_overrides(clean_data: dict, ics_url: str | None) -> dict:
+    """共有Googleカレンダー(.ics)の予定を読み込み、clean_data を上書き・追加・除外して返す"""
+    if not ics_url:
+        return clean_data
+
+    try:
+        res = requests.get(ics_url, timeout=HTTP_TIMEOUT)
+        if res.status_code != 200:
+            print(f"  ⚠️ [共有カレンダー読込] HTTP {res.status_code} のためスキップします", flush=True)
+            return clean_data
+
+        raw_text = re.sub(r"\r?\n[ \t]", "", res.text)
+        vevents = re.findall(r"BEGIN:VEVENT([\s\S]*?)END:VEVENT", raw_text)
+
+        today_dt = get_now_jst()
+        manual_game_events = []
+        manual_real_events = []
+        exclude_keywords = []
+
+        tag_to_game_type = {
+            "イベント": "イベント",
+            "バトル": "バトル(総力戦/大決戦/合火演等)",
+            "総力戦": "バトル(総力戦/大決戦/合火演等)",
+            "大決戦": "バトル(総力戦/大決戦/合火演等)",
+            "合火演": "バトル(総力戦/大決戦/合火演等)",
+            "募集": "ピックアップ募集",
+            "ガチャ": "ピックアップ募集",
+            "メンテ": "メンテナンス",
+            "メンテナンス": "メンテナンス",
+            "生放送": "生放送",
+            "放送": "生放送",
+            "その他": "その他",
+        }
+
+        for block in vevents:
+            summary_m = re.search(r"^SUMMARY(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
+            dtstart_m = re.search(r"^DTSTART(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
+            dtend_m = re.search(r"^DTEND(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
+            desc_m = re.search(r"^DESCRIPTION(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
+
+            if not summary_m or not dtstart_m:
+                continue
+
+            raw_title = summary_m.group(1).replace("\\,", ",").replace("\\n", " ").strip()
+            start_dt = _parse_ics_datetime(dtstart_m.group(1), is_end=False)
+            end_dt = _parse_ics_datetime(dtend_m.group(1), is_end=True) if dtend_m else None
+            desc_text = desc_m.group(1).replace("\\,", ",").replace("\\n", " ").strip() if desc_m else ""
+
+            if end_dt and end_dt < today_dt:
+                continue
+
+            # 説明欄にURLがあれば抽出
+            url_m = re.search(r"https?://[^\s]+", desc_text)
+            ev_url = url_m.group(0) if url_m else ""
+
+            cat_tag = "イベント"
+            clean_title = raw_title
+            tag_m = re.match(r"^[【\[]([^】\]]+)[】\]]\s*(.+)$", raw_title)
+            if tag_m:
+                cat_tag = tag_m.group(1).strip()
+                clean_title = tag_m.group(2).strip()
+
+            if cat_tag in ["除外", "削除", "非表示"]:
+                exclude_keywords.append(clean_title)
+                continue
+
+            if cat_tag in ["コラボ", "リアル", "イベント(リアル)", "グッズ"]:
+                manual_real_events.append({
+                    "title": clean_title,
+                    "start_date": start_dt.strftime("%Y-%m-%d") if start_dt else None,
+                    "end_date": end_dt.strftime("%Y-%m-%d") if end_dt else None,
+                    "note": desc_text[:100] if desc_text else "共有カレンダー登録",
+                    "url": ev_url,
+                })
+            else:
+                g_type = tag_to_game_type.get(cat_tag, "イベント")
+                manual_game_events.append({
+                    "type": g_type,
+                    "title": clean_title,
+                    "start_dt": start_dt.strftime("%Y-%m-%d %H:%M") if start_dt else None,
+                    "end_dt": end_dt.strftime("%Y-%m-%d %H:%M") if end_dt else None,
+                    "url": ev_url,
+                })
+
+        def _norm(s: str) -> str:
+            return re.sub(r"[\s「」『』【】()（）・]", "", s)
+
+        def _should_drop(title_str: str, manual_list: list[dict]) -> bool:
+            if any(kw and kw in title_str for kw in exclude_keywords):
+                return True
+            t_n = _norm(title_str)
+            for m in manual_list:
+                m_n = _norm(m["title"])
+                if m_n and (m_n in t_n or t_n in m_n):
+                    return True
+            return False
+
+        # 既存リストから除外指定・カレンダー上書き対象を除去し、カレンダー側の項目を追加
+        filtered_game = [
+            ev for ev in clean_data.get("game_events", [])
+            if not _should_drop(ev.get("title", ""), manual_game_events)
+        ]
+        filtered_real = [
+            ev for ev in clean_data.get("real_events", [])
+            if not _should_drop(ev.get("title", ""), manual_real_events)
+        ]
+
+        clean_data["game_events"] = filtered_game + manual_game_events
+        clean_data["real_events"] = filtered_real + manual_real_events
+        clean_data["calendar_merged"] = True
+
+        print(
+            f"  └ [共有カレンダー反映成功] ゲーム予定:{len(manual_game_events)}件 / リアル予定:{len(manual_real_events)}件 / 除外指定:{len(exclude_keywords)}件",
+            flush=True,
+        )
+        return clean_data
+
+    except Exception as e:
+        print(f"  ⚠️ [共有カレンダー読込エラー] {e}", flush=True)
+        return clean_data
+
+
+# =========================================================
+# 5. Gemini API による情報精査・構造化
 # =========================================================
 
 def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str: str) -> dict | None:
@@ -373,12 +532,13 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
     wiki_ok = raw_data.get("wiki_events", {}).get("status") == "ok"
     source_priority_instruction = (
         """- **【最優先】`wiki_events`（wikiru.jp）の取得に成功しています！**
-    - ゲーム内イベント・総力戦・大決戦・合火演・ガチャの開催期間や名称は、**`wiki_events` の情報を絶対的な正（最優先）**として採用してください。
+    - ゲーム内イベント・開催予定イベント・総力戦・大決戦・合火演・ガチャ・公式生放送の開催期間や名称は、**`wiki_events` の情報を絶対的な正（最優先）**として採用してください。
     - Wikiに年号が省略されている日付は、現在日時【""" + now_jst_str + """】を基準に正しい年（年跨ぎ含む）を補完してください。
     - Wikiに載っていないメンテナンス情報や新規告知のみ、`official_news` や `prevCleanData` から補完してください。"""
         if wiki_ok
         else """- **⚠️ 今回は Wiki（wikiru.jp）からの取得がブロック/失敗しました。**
-    - 代わりに **`official_news`（公式HP詳細）と `prevCleanData`（前回精査済みデータ）** を組み合わせて、現在開催中・開催予定の `game_events` を漏れなく構築・維持してください。"""
+    - **【前回の精査済みデータ（`prevCleanData`）】にある開催中の `game_events` をベースとして確実に引き継ぎつつ**、今回取得した **`official_news`（公式HP詳細）** と照らし合わせてください。
+    - 公式HP側に新しいイベント・ガチャ・メンテナンス情報があれば追加し、既存イベントの期間変更や終了間際の期限ズレがあれば公式HPの正確な日時で更新してください。"""
     )
 
     prev_json_str = json.dumps(prev_clean_data, ensure_ascii=False) if prev_clean_data else "なし（初回実行）"
@@ -394,17 +554,19 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
 
 【統合（マージ）＆精査ルール】
 1. **既存データの引き継ぎと重複排除**
-  - 【前回の精査済みデータ】にある `game_events` や `real_events` は、**終了日時が現在日時【{now_jst_str}】を過ぎていない限り引き継いで残して**ください（ただし Wiki の最新情報で終了日時が修正されている場合は Wiki 側を優先して上書き）。
+  - 【前回の精査済みデータ】にある `game_events` や `real_events` は、**終了日時が現在日時【{now_jst_str}】を過ぎていない限り引き継いで残して**ください（ただし Wiki や公式HPの最新情報で終了日時が修正されている場合は最新情報で上書き）。
   - 同じイベント・コラボが複数ソースにある場合は重複させず1つにまとめ、より正確な日時で更新してください。
   - 終了日時が【{now_jst_str}】をすでに過ぎている項目は除外してください。
 
-2. **game_events（ゲーム内イベント・総力戦・大決戦・合同火力演習・ガチャ・メンテ等）**
-  - イベントの終了日時（`end_dt`）は、必ず**イベント本編（AP消費・ステージ周回ができる期間）の終了日時**を設定してください。**ショップの「報酬交換期間」は含めないでください**（誤解を防ぐため、本編終了後はリストから除外）。
-  - メンテナンスのお知らせ記事の中に「新イベント開催」「総力戦予告」「ガチャ開催」等の情報が含まれている場合は、それぞれ独立したイベント項目として分解して抽出してください。
+2. **game_events（開催中・開催予定のゲーム内イベント・総力戦/大決戦/合火演・ガチャ・メンテ・公式生放送）**
+  - イベントの終了日時（`end_dt`）は、必ず**イベント本編（AP消費・ステージ周回ができる期間）の終了日時**を設定してください。**ショップの「報酬交換期間」や「アンケート」「パッケージ販売」は含めないでください**。
+  - 「メンテナンス後」と記載されている開始日時は、メンテナンスお知らせ（`official_news`）に記載された同日のメンテナンス終了予定時刻（例：`17:00` や `19:00`）を補完してください。
+  - メンテナンスのお知らせ記事の中に「開催予定の新イベント」「大決戦予告」「合同火力演習」等が含まれている場合は、それぞれ独立した項目として分解して抽出してください。
+  - 公式生放送（ブルアカらいぶ等）の配信予定が Wiki / YouTube / 公式X に見つかった場合は、`type: "生放送"` として日時付きで登録してください。
   - 開始日時（`start_dt`）と終了日時（`end_dt`）は必ず `YYYY-MM-DD HH:mm` 形式に正規化してください（不明時のみ `null`）。
 
-3. **real_events（スタンプラリー・リアルコラボ・ふぇす・キャンペーン等）**
-  - 開催中またはこれから開催されるものを保持してください。
+3. **real_events（スタンプラリー・リアルコラボ・ふぇす・限定グッズ・チケット抽選等）**
+  - `rss_topics`（コラボニュースおよび公式Xポスト）から、開催中またはこれから開催されるリアルイベント・コラボ・限定グッズ販売・リアルイベントのチケット抽選期間などを抽出してください。
   - 続報記事などで終了日が判明した場合は `end_date` を更新してください。
   - `_fetched_article_snippet` が付与されている項目は、その本文テキストの中から開催終了日（`end_date`）を読み取って更新し、出力JSONからは `_fetched_article_snippet` キーを削除してください。
 
@@ -412,7 +574,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
   - 2日連続で同じ動画が紹介されるのを防ぐため、公開日時が現在日時から**過去26時間以内**の動画のみを抽出してください。
 
 5. **recent_x_posts（公式Xの新着・注目ポスト）**
-  - アカウントトップページのようなノイズを除外し、直近1週間以内の具体的な告知を最大5件まで要約して抽出してください。
+  - アカウントトップページのようなノイズを除外し、直近1週間以内の具体的な告知（生放送告知・チケット情報・キャンペーン等）を最大5件まで要約して抽出してください。
 
 【出力JSONスキーマ】
 {{
@@ -420,7 +582,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
   "wiki_used": {"true" if wiki_ok else "false"},
   "game_events": [
     {{
-      "type": "イベント | バトル(総力戦/大決戦/合火演等) | ピックアップ募集 | メンテナンス | その他",
+      "type": "イベント | バトル(総力戦/大決戦/合火演等) | ピックアップ募集 | メンテナンス | 生放送 | その他",
       "title": "イベントやコンテンツの正式名称",
       "start_dt": "YYYY-MM-DD HH:mm または null",
       "end_dt": "YYYY-MM-DD HH:mm または null",
@@ -429,7 +591,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
   ],
   "real_events": [
     {{
-      "title": "コラボやスタンプラリーの名称",
+      "title": "コラボやスタンプラリー・グッズの名称",
       "start_date": "YYYY-MM-DD または null",
       "end_date": "YYYY-MM-DD または null",
       "note": "場所や概要の短い補足",
@@ -456,7 +618,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
 
 【今回の収集生データ】
 {raw_json_str}
-"""
+""
 
     for model_name in GEMINI_MODELS:
         print(f"  └ [Gemini精査] モデル試行中: {model_name}", flush=True)
@@ -494,7 +656,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
 
 
 # =========================================================
-# 5. メイン実行部
+# 6. メイン実行部
 # =========================================================
 
 def main():
@@ -508,8 +670,8 @@ def main():
     prev_clean_data = load_prev_clean_data(CLEAN_FILE_PATH)
     prev_clean_data = enrich_missing_end_dates(prev_clean_data)
 
-    # 1. 各ソースから生データを収集（Wikiを最優先ソースとして取得し、公式HP・RSSで補完）
-    print("[1/3] Wiki・公式HP・YouTube・GoogleニュースRSSから情報収集中...", flush=True)
+    # 1. 各ソースから生データを収集（1:Wiki最優先 / 2:公式HP / 3:YouTube / 4:公式X / 5:ニュース）
+    print("[1/4] Wiki・公式HP・YouTube・公式X・ニュースRSSから情報収集中...", flush=True)
     raw_data = {
         "updated_at": now_jst_str,
         "wiki_events": fetch_wiki_events(),
@@ -523,14 +685,18 @@ def main():
     print(f"  └ 生データ保存完了: {RAW_FILE_PATH}", flush=True)
 
     # 2. 前回データ＋今回の生データをGeminiに渡してマージ＆精査
-    print("[2/3] Gemini APIによる情報マージ＆精査を実行中...", flush=True)
+    print("[2/4] Gemini APIによる情報マージ＆精査を実行中...", flush=True)
     clean_data = refine_with_gemini(raw_data, prev_clean_data, now_jst_str)
     if not clean_data:
         print("❌ Geminiによる精査に失敗したため、前回のデータを維持して終了します。", flush=True)
         return
 
-    # 3. 精査済みデータを保存
-    print("[3/3] 精査済みJSONを保存中...", flush=True)
+    # 3. 共有Googleカレンダー(.ics)の手動登録・修正・除外を反映
+    print("[3/4] 共有Googleカレンダーの予定をマージ中...", flush=True)
+    clean_data = apply_google_calendar_overrides(clean_data, BA_SHARED_CALENDAR_ICS_URL)
+
+    # 4. 精査済みデータを保存
+    print("[4/4] 精査済みJSONを保存中...", flush=True)
     with open(CLEAN_FILE_PATH, "w", encoding="utf-8") as f:
         json.dump(clean_data, f, ensure_ascii=False, indent=2)
     print(f"✅ 精査済みJSONの保存完了: {CLEAN_FILE_PATH}", flush=True)
