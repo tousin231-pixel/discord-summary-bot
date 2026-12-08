@@ -1,33 +1,41 @@
 {
-  "updated_at": "2026-12-08 03:38:03",
+  "updated_at": "2026-12-08 15:03:19",
+  "wiki_used": true,
   "game_events": [
     {
       "type": "イベント",
-      "title": "【イベント】「踊らされし芸術～象牙の塔と招かれざる客～」（報酬交換期間）",
-      "start_dt": "2026-11-25 11:00",
-      "end_dt": "2026-12-16 10:59",
-      "url": "https://bluearchive.jp/news/newsJump/718"
+      "title": "【復刻イベント】「魔法少女ヘヴィキャリバー～エラの野望と正義の資格～」",
+      "start_dt": "2026-12-09 17:00",
+      "end_dt": "2026-12-23 10:59",
+      "url": "https://bluearchive.jp/news/newsJump/721"
     },
     {
       "type": "ピックアップ募集",
-      "title": "ピックアップ募集「猛き狩人の先導者」★3「マナミ」、ピックアップ募集「夢幻の園の茨姫」★3「ウララ」",
-      "start_dt": "2026-11-25 19:00",
-      "end_dt": "2026-12-09 10:59",
-      "url": "https://bluearchive.jp/news/newsJump/716"
+      "title": "ピックアップ募集「なぞった言葉が、私になった。」★3「シミコ(マジカル)」、期間限定復刻ピックアップ募集「正義の味方の、あなたを追って。」★3「レイサ(マジカル)」、期間限定復刻ピックアップ募集「あなたの元気が、決意をくれた。」★3「スズミ(マジカル)」",
+      "start_dt": "2026-12-09 17:00",
+      "end_dt": "2026-12-23 10:59",
+      "url": "https://bluearchive.jp/news/newsJump/719"
     },
     {
       "type": "バトル(総力戦/大決戦/合火演等)",
-      "title": "総力戦「屋内戦・ホド」",
-      "start_dt": "2026-12-02 11:00",
-      "end_dt": "2026-12-09 03:59",
+      "title": "合同火力演習「突破演習」",
+      "start_dt": "2026-12-09 17:00",
+      "end_dt": "2026-12-16 03:59",
+      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5"
+    },
+    {
+      "type": "バトル(総力戦/大決戦/合火演等)",
+      "title": "大決戦「市街地戦・KAITEN FX Mk.0」",
+      "start_dt": "2026-12-16 11:00",
+      "end_dt": "2026-12-23 03:59",
       "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9jdk5DckpKai1lRlRsbVQ1SmVpRGpxdGdITUMyVXZhb19iTWFlUXJBWU5xLUhULXRldXY4ZW5xd1dMckc1dzUtRGR4ZXRURnl3dVQ5eVlVX1hHOEp4NnlwWVZpWEt0QQ?oc=5"
     },
     {
-      "type": "その他",
-      "title": "「仮想適性試験BETA」アンケート",
-      "start_dt": "2026-11-11 11:00",
-      "end_dt": "2026-12-08 23:59",
-      "url": "https://bluearchive.jp/news/newsJump/711"
+      "type": "バトル(総力戦/大決戦/合火演等)",
+      "title": "制約解除決戦「コクマー」（重装甲）",
+      "start_dt": "2026-11-26 11:00",
+      "end_dt": "2026-12-23 03:59",
+      "url": "https://bluearchive.wikiru.jp/?%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7"
     },
     {
       "type": "バトル(総力戦/大決戦/合火演等)",
@@ -35,20 +43,6 @@
       "start_dt": "2026-10-28 19:00",
       "end_dt": "2026-12-23 10:59",
       "url": "https://bluearchive.jp/news/newsJump/707"
-    },
-    {
-      "type": "バトル(総力戦/大決戦/合火演等)",
-      "title": "合同火力演習「突破演習」",
-      "start_dt": "2026-12-09 19:00",
-      "end_dt": null,
-      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5"
-    },
-    {
-      "type": "バトル(総力戦/大決戦/合火演等)",
-      "title": "大決戦「市街地戦・KAITEN FX Mk.0」",
-      "start_dt": "2026-12-10 11:00",
-      "end_dt": "2026-12-16 23:59",
-      "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9jdk5DckpKai1lRlRsbVQ1SmVpRGpxdGdITUMyVXZhb19iTWFlUXJBWU5xLUhULXRldXY4ZW5xd1dMckc1dzUtRGR4ZXRURnl3dVQ5eVlVX1hHOEp4NnlwWVZpWEt0QQ?oc=5"
     }
   ],
   "real_events": [
