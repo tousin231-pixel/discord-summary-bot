@@ -618,7 +618,7 @@ def refine_with_gemini(raw_data: dict, prev_clean_data: dict | None, now_jst_str
 
 【今回の収集生データ】
 {raw_json_str}
-""
+"""
 
     for model_name in GEMINI_MODELS:
         print(f"  └ [Gemini精査] モデル試行中: {model_name}", flush=True)
