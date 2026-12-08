@@ -34,8 +34,9 @@ MAX_RETRIES_PER_MODEL = 3
 RETRY_WAIT_SEC = 15
 
 GEMINI_MODELS = [
-    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
     "gemini-3.6-flash",
+    "gemini-3.5-flash-lite",
     "gemini-3.1-flash-lite",
 ]
 
