@@ -40,6 +40,7 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+          BA_SHARED_CALENDAR_ICS_URL: ${{ secrets.BA_SHARED_CALENDAR_ICS_URL }}
         run: |
           if [ "${{ github.event.inputs.test_mode }}" == "true" ]; then
             python daily_summary.py --test
