@@ -1,14 +1,7 @@
 {
-  "updated_at": "2026-12-09 15:03:24",
+  "updated_at": "2026-12-10 15:03:34",
   "wiki_used": true,
   "game_events": [
-    {
-      "type": "メンテナンス",
-      "title": "メンテナンスのお知らせ（12/9 11:00 - 17:00予定）",
-      "start_dt": "2026-12-09 11:00",
-      "end_dt": "2026-12-09 17:00",
-      "url": "https://bluearchive.jp/news/newsJump/720"
-    },
     {
       "type": "イベント",
       "title": "【復刻】魔法少女ヘヴィキャリバー ～エラの野望と正義の資格～",
@@ -89,21 +82,19 @@
       "url": "https://news.google.com/rss/articles/CBMijwFBVV95cUxQN3ZiaTFJRFRlc090c3VBczZEc1NiMTlRY0lsendiMV80OWFsMVdoN0tETzNxVGYyRHcwZzVLRkJvd3JXaFNoZFlmRG1SU1N4Njdfd1p2YnFDSWxqbVBNbGc4d014TTJHU3ZWVy0xSzZUVDZDMndqWWVOWmdqZy1VemdpM1dTLW9pUGdOTWRtSQ?oc=5"
     }
   ],
-  "recent_videos": [
-    {
-      "published": "2026-12-08 19:00",
-      "title": "ブルアカらじお！ #139 （2026年12月8日配信）",
-      "url": "https://www.youtube.com/watch?v=O9tsRVLNtuU"
-    }
-  ],
+  "recent_videos": [],
   "recent_x_posts": [
     {
-      "pub_date": "2026-12-08",
-      "summary": "【ピックアップ募集・予告】2026年12月9日(水)メンテナンス後より、「シミコ(マジカル)」「レイサ(マジカル)」「スズミ(マジカル)」等のピックアップ募集開催が予告されました。"
+      "pub_date": "2026-12-10",
+      "summary": "【あおはるレコード】第190話「シャーレの大掃除」が公開されました。"
     },
     {
       "pub_date": "2026-12-08",
       "summary": "【生徒紹介・スキル編】STRIKER「円堂シミコ(マジカル)」(CV:富田美憂)のEXスキル内容などスキル詳細が公開されました。"
+    },
+    {
+      "pub_date": "2026-12-08",
+      "summary": "【ピックアップ募集・予告】2026年12月9日(水)メンテナンス後より、「シミコ(マジカル)」「レイサ(マジカル)」「スズミ(マジカル)」等のピックアップ募集開催が予告されました。"
     },
     {
       "pub_date": "2026-12-07",
@@ -112,10 +103,6 @@
     {
       "pub_date": "2026-12-07",
       "summary": "【生徒紹介】トリニティ自警団の潜入捜査に協力するため悪の幹部役を引き受けることになった「シミコ(マジカル)」の生徒紹介が公開されました。"
-    },
-    {
-      "pub_date": "2026-12-06",
-      "summary": "【イベント復刻開催予告】スズミさんとレイサさんが登場するイベント「魔法少女ヘヴィキャリバー～エラの野望と正義の資格～」の復刻開催が予告されました。"
     }
   ]
 }

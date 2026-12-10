@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-09 15:03:24",
+  "updated_at": "2026-12-10 15:03:34",
   "wiki_events": {
     "status": "ok",
     "items": [
@@ -40,7 +40,7 @@
       },
       {
         "source_section": "開催中のピックアップ募集†",
-        "raw_text": "募集：2026/12/09 メンテ後 ～ 12/23 10:59",
+        "raw_text": "募集：2026/12/09 メンテ後 ～ 12/23 10:59 終了まで残り12日19時間56分です。",
         "url": "https://bluearchive.wikiru.jp/"
       }
     ]
@@ -143,11 +143,58 @@
       "body_text": "ピックアップ募集紹介：★3「ミヨ」、★3「フユ」、★3「リツ」\n2026-11-10(火)\n \n \n \nいつも「ブルーアーカイブ」をご利用いただき、誠にありがとうございます。\n2026年11月11日(水) メンテナンス後より、復刻ピックアップ募集「Amiable,Advisor, Analytica!」、復刻ピックアップ募集「Collect, Convey, Conclude★★★」、復刻ピックアップ募集「Bringer, Brave, Bloom!!!」を開催します。\n非公認サークル特殊交易部の部長「ミヨ」さんと、営業および技術担当「フユ」さん、実務担当「リツ」さん のピックアップ募集になります。\n \n▼ピックアップ対象\nピックアップ名：「Amiable,Advisor, Analytica!」\nピックアップ生徒：★3「ミヨ」\nピックアップ名：「Collect, Convey, Conclude★★★」\nピックアップ生徒：★3「フユ」\nピックアップ名：「Bringer, Brave, Bloom!!!」\nピックアップ生徒：★3「リツ」\n \n▼実施期間\n2026年11月11日(水) メンテナンス後 ~ 2026年11月18日(水) 10:59\n▼注意事項\n・本募集では、上記以外の生徒さんも募集対象に含まれております。\n・★3「ミヨ」、★3「フユ」、★3「リツ」は次回以降の「ピックアップ募集」でも募集対象に含まれます。 \n・★3「ミヨ」、★3「フユ」、★3「リツ」の詳しい性能につきましては、ゲーム内の「生徒情報」をご覧ください。\n▼募集報酬について\n・開催中の「ピックアップ募集」において、ピックアップ対象の★3生徒さんを初めてお迎えした際、初回報酬として対象生徒さんの「神名文字&times;100個」を獲得できます。また、同「ピックアップ募集」が復刻開催された際、該当生徒さんを再びお迎えした時に初回報酬「神名文字&times;100個」＋対象生徒さんの重複により「基本報酬：神名文字&times;30個＋ピックアップ報酬：神名文字&times;70個」、合計「神名文字&times;200個」を獲得できます。\n例：\n①未所持生徒の場合：対象生徒＋初回報酬「神名文字&times;100個」\n②お迎え済み生徒の場合：重複により「基本報酬：神名文字&times;30個＋ピックアップ報酬：神名文字&times;70個」＋初回報酬「神名文字&times;100個」\n▼生徒募集システムについて\n詳しくは下記URLよりご確認ください。\nURL：生徒募集システムの仕様変更について\n今後とも「ブルーアーカイブ」をよろしくお願いいたします。\n「ブルーアーカイブ」運営チームより"
     }
   ],
-  "youtube_videos": [],
+  "youtube_videos": [
+    {
+      "published": "2026-12-08 19:00",
+      "title": "ブルアカらじお！ #139 （2026年12月8日配信）",
+      "url": "https://www.youtube.com/watch?v=O9tsRVLNtuU"
+    },
+    {
+      "published": "2026-12-07 08:00",
+      "title": "先生、ちょっとお時間頂きますの！ #11",
+      "url": "https://www.youtube.com/shorts/hv8vkF58L7Q"
+    },
+    {
+      "published": "2026-12-01 19:00",
+      "title": "【ゲスト：大葵梨央（ウララ役）】ブルアカらじお！ #138 （2026年12月1日配信）",
+      "url": "https://www.youtube.com/watch?v=GbzS6Hjmqdo"
+    },
+    {
+      "published": "2026-11-30 08:00",
+      "title": "せんせー、ちょっと時間貰っちゃうー  先生、ちょっと時間貰って良い？ #10",
+      "url": "https://www.youtube.com/shorts/MsWo7GEENNg"
+    },
+    {
+      "published": "2026-11-27 19:00",
+      "title": "【ブルアカ】ウララ PV",
+      "url": "https://www.youtube.com/watch?v=M9poD0MGRQ4"
+    },
+    {
+      "published": "2026-11-26 18:00",
+      "title": "【ブルアカ】マナミ PV",
+      "url": "https://www.youtube.com/watch?v=tgy315YvWT8"
+    },
+    {
+      "published": "2026-11-24 19:00",
+      "title": "ブルアカらじお！ #137 （2026年11月24日配信）",
+      "url": "https://www.youtube.com/watch?v=salhRxgqDBw"
+    },
+    {
+      "published": "2026-11-23 12:00",
+      "title": "【ブルアカ】「踊らされし芸術～象牙の塔と招かれざる客～」イベントPV",
+      "url": "https://www.youtube.com/watch?v=sUxcq6bt0Bc"
+    }
+  ],
   "rss_topics": [
     {
       "category": "公式Xポスト",
       "articles": [
+        {
+          "title": "【あおはるレコード】第190話 先生！ 年末も近づいてきましたし、本日はシャーレの大掃除とかいかがでしょうか？ 不用品も溜まっているので、この後、当番にいらっしゃるシミコさんと一緒に、事務所をピカピカにしちゃいましょう！ 🔷作:せるげい(@pattundo)先生 #ブルアカ #あおレ - X",
+          "description": "【あおはるレコード】第190話 先生！ 年末も近づいてきましたし、本日はシャーレの大掃除とかいかがでしょうか？ 不用品も溜まっているので、この後、当番にいらっしゃるシミコさんと一緒に、事務所をピカピカにしちゃいましょう！ 🔷作:せるげい(@pattundo)先生 #ブルアカ #あおレ &nbsp;&nbsp; X",
+          "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE1ETjMxaUtSc1kzVG5CRE5UOTZmNTBUdGlSY1lNV05IOFpuenlORmh5cU1Pc1dfUDJMZnREY1N5bVFaclBzdTFjS1Q5Tm1NVHg3RkVLQm5jTm12WlE3R3NQVDZMbHR1QQ?oc=5",
+          "pubDate": "Thu, 10 Dec 2026 03:02:23 GMT"
+        },
         {
           "title": "【生徒紹介・スキル編】 ロープを巧みに扱うシミコさん！ EXスキルではロープで絡め取った本を投げつけ、頭上から落とし、円形範囲内の敵に攻撃力分のダメージを与えます！ STRIKER：円堂シミコ(マジカル) アタッカー・MIDDLE CV：#富田美憂 #ブルアカ - X",
           "description": "【生徒紹介・スキル編】 ロープを巧みに扱うシミコさん！ EXスキルではロープで絡め取った本を投げつけ、頭上から落とし、円形範囲内の敵に攻撃力分のダメージを与えます！ STRIKER：円堂シミコ(マジカル) アタッカー・MIDDLE CV：#富田美憂 #ブルアカ &nbsp;&nbsp; X",
@@ -159,12 +206,6 @@
           "description": "【ピックアップ募集・予告】 2026年12月9日(水)メンテナンス後より、ピックアップ募集「なぞった言葉が、私になった。」、期間限定復刻ピックアップ募集「正義の味方の、あなたを追って。」＆「あなたの元気が、決意をくれた。」、復刻ピックアップ募集「声なき言葉たちの残花」＆「星ひと &nbsp;&nbsp; X",
           "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE1pTUJ5M19PU21mYjI1aUZkQjUxVDd4ZWU3V3p5Y19wajhDVF8wN3JzY0lEQ2pabEFhdTBHMGZBMDkxRFZubGtVdWRaeDhOMkVval8zX2xUUUxZZHMteWxRT092dkFtZw?oc=5",
           "pubDate": "Tue, 08 Dec 2026 05:00:18 GMT"
-        },
-        {
-          "title": "【生徒紹介・スキル編】 シミコ(マジカル)さんのスキル詳細はこちらです。 ぜひご確認ください...! #ブルアカ - X",
-          "description": "【生徒紹介・スキル編】 シミコ(マジカル)さんのスキル詳細はこちらです。 ぜひご確認ください...! #ブルアカ &nbsp;&nbsp; X",
-          "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE1CMGRWUnh3QWVYQXd4elBVU2FpOEJrcU1kUF9TX2VUVVB3TVFaNDM4Y2ZBaEtSU3dwWmswcVRPZGp2Rm9YeXkteGh6cENCNTNzYTZjVWRCS1QxWTg5UUJfNHlPU1F1UQ?oc=5",
-          "pubDate": "Tue, 08 Dec 2026 08:01:50 GMT"
         },
         {
           "title": "【生徒紹介】 トリニティ自警団の潜入捜査に協力するため、悪の幹部役を引き受けることになったシミコさん！ 悪の幹部役になりきるために、あらゆることに全力で取り組んでいるみたいです。 ……文字通り、「あらゆることに」ですよ、先生。 「悪の騎士団よ、立ち上がりなさい！」 #ブ - X",
@@ -179,22 +220,10 @@
           "pubDate": "Mon, 07 Dec 2026 08:00:47 GMT"
         },
         {
-          "title": "【生徒紹介・スキル編】 ロープを巧みに扱うシミコさん！ EXスキルではロープで絡め取った本を投げつけ、頭上から落とし、円形範囲内の敵に攻撃力分のダメージを与えます！ STRIKER：円堂シミコ(マジカル) アタッカー・MIDDLE CV：#富田美憂 #ブルアカ - X",
-          "description": "【生徒紹介・スキル編】 ロープを巧みに扱うシミコさん！ EXスキルではロープで絡め取った本を投げつけ、頭上から落とし、円形範囲内の敵に攻撃力分のダメージを与えます！ STRIKER：円堂シミコ(マジカル) アタッカー・MIDDLE CV：#富田美憂 #ブルアカ &nbsp;&nbsp; X",
-          "link": "https://news.google.com/rss/articles/CBMicEFVX3lxTFBNcUVKOC1yNjlpZXpYXzZLOEZqNzhqS0tzYU0tVlMya2tUd3RxcHdGUjFTLUtrcmYzZ0pFSEpCNFFXVURQYThuR1k5cW44TkFYd0tvbHBRaVJGQ2hDU3B1S0VtbV8xTUpNMl9RMHJGVWY?oc=5",
-          "pubDate": "Tue, 08 Dec 2026 08:00:59 GMT"
-        },
-        {
           "title": "【イベント復刻開催予告】 またまた大変大変！あのイベントが復刻するんだって！！ トリニティとゲヘナの境界線上にある遊園地で悪巧みを企むジャブジャブヘルメット団…。 それに挑むのはスズミさんとレイサさん…もとい、魔法少女ヘヴィキャリバーズの2人！！ 果たして魔法少 - X",
           "description": "【イベント復刻開催予告】 またまた大変大変！あのイベントが復刻するんだって！！ トリニティとゲヘナの境界線上にある遊園地で悪巧みを企むジャブジャブヘルメット団…。 それに挑むのはスズミさんとレイサさん…もとい、魔法少女ヘヴィキャリバーズの2人！！ 果たして魔法少 &nbsp;&nbsp; X",
           "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTFBKX01fcUkySmptRWgxdWkxaEhMVVJBNFVZZzRjN2RvMTI2bThhenRIeGxEZVBUcWdSUXNwUy03VFJPZ1dmTDZtLTNiaDI0NXNYWkItZkFLUm1Va05ReW9STS03MVVyZw?oc=5",
           "pubDate": "Sun, 06 Dec 2026 03:01:51 GMT"
-        },
-        {
-          "title": "【合同火力演習・予告】 2026年12月9日(水)メンテナンス終了後、合同火力演習「突破演習」が開催されます！ 特殊ルールを確認しながら、クリアを目指してぜひ挑戦してみてください♪ #ブルアカ - X",
-          "description": "【合同火力演習・予告】 2026年12月9日(水)メンテナンス終了後、合同火力演習「突破演習」が開催されます！ 特殊ルールを確認しながら、クリアを目指してぜひ挑戦してみてください♪ #ブルアカ &nbsp;&nbsp; X",
-          "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5",
-          "pubDate": "Sat, 05 Dec 2026 08:00:46 GMT"
         },
         {
           "title": "【あおはるレコード】第175話 先生！本日はココロさんのダイビング講座の日ですね！ 息ができない海中で活動するための必須項目ですので、しっかりお勉強しましょう♪ 🔷作:せるげい(@pattundo)先生 #ブルアカ #あおレコ - X",
@@ -207,6 +236,18 @@
           "description": "ブルーアーカイブ公式 (@Blue_ArchiveJP) &nbsp;&nbsp; X",
           "link": "https://news.google.com/rss/articles/CBMiQkFVX3lxTE1XVkJEcHh4VmFtM2xFZTVydkRoTHpFLUdKdUplRkpIYWdNeVFzbHo2LURkdWhBVmxmS2h5SE05SU4wdw?oc=5",
           "pubDate": "Fri, 17 May 2024 04:33:18 GMT"
+        },
+        {
+          "title": "【合同火力演習・予告】 2026年12月9日(水)メンテナンス終了後、合同火力演習「突破演習」が開催されます！ 特殊ルールを確認しながら、クリアを目指してぜひ挑戦してみてください♪ #ブルアカ - X",
+          "description": "【合同火力演習・予告】 2026年12月9日(水)メンテナンス終了後、合同火力演習「突破演習」が開催されます！ 特殊ルールを確認しながら、クリアを目指してぜひ挑戦してみてください♪ #ブルアカ &nbsp;&nbsp; X",
+          "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE11ZWFudGpiR0pRbXZZbUFkcGg4bXBNVEpoNlJFT3hPV2NNY2gyNUFuS0wzWFpqQ01VSmFFd2dyeExWd1RzVmp1aHh1MmdGb0RrazJTODloaXBLd2I5OWZPbWxjQVV0dw?oc=5",
+          "pubDate": "Sat, 05 Dec 2026 08:00:46 GMT"
+        },
+        {
+          "title": "【ぶるーあーかいぶっ！】第301話 廊下でつまずき、転びそうになったマナミさん。 恥ずかしい姿を誰にも見られていないか周囲を確認してみたところ…。 🔷作:純粋な不純物(@parang9494)先生 #ブルアカ #ぶるーあーかいぶっ - X",
+          "description": "【ぶるーあーかいぶっ！】第301話 廊下でつまずき、転びそうになったマナミさん。 恥ずかしい姿を誰にも見られていないか周囲を確認してみたところ…。 🔷作:純粋な不純物(@parang9494)先生 #ブルアカ #ぶるーあーかいぶっ &nbsp;&nbsp; X",
+          "link": "https://news.google.com/rss/articles/CBMiZkFVX3lxTFBydjRydFc2SjZlaTRhSmg0VXJockZoZ0tKZ2dlRGZvQlR0YVpBTDhjcVQ4UlAxVWNmUzU3ancyZVpPalBMNFpYUWdCVF9Gck9wRE1LMktybWxqbERfemdYMzZmc2FnQQ?oc=5",
+          "pubDate": "Fri, 04 Dec 2026 04:00:31 GMT"
         }
       ]
     },
@@ -217,7 +258,7 @@
           "title": "【12/13(日)千葉戦】「ブルーアーカイブ×Jリーグコラボイベント」開催【12/9更新】 - 京都サンガF.C.",
           "description": "【12/13(日)千葉戦】「ブルーアーカイブ×Jリーグコラボイベント」開催【12/9更新】 &nbsp;&nbsp; 京都サンガF.C.",
           "link": "https://news.google.com/rss/articles/CBMiU0FVX3lxTE1PM2M3NmJPYklxVTdnZkVPZmh0YURyRmtZekpSSkoxV2lWVXFHSFlpNDRVRDBWanpEampOTFpiRURhQzNzODI0MVJtQWFLVmY1NFRz?oc=5",
-          "pubDate": "Wed, 09 Dec 2026 03:06:59 GMT"
+          "pubDate": "Wed, 09 Dec 2026 14:12:58 GMT"
         },
         {
           "title": "12/13（日）名古屋グランパスvs.水戸ホーリーホック戦「ブルーアーカイブ×Jリーグ コラボイベント」開催 - 名古屋グランパス公式サイト",
@@ -256,6 +297,12 @@
           "pubDate": "Fri, 20 Nov 2026 08:00:00 GMT"
         },
         {
+          "title": "【12/6更新】12/6（日）明治安田J1 第18節 横浜FM戦 「ブルーアーカイブ×J リーグ コラボイベント」開催のお知らせ - ガンバ大阪オフィシャルサイト",
+          "description": "【12/6更新】12/6（日）明治安田J1 第18節 横浜FM戦 「ブルーアーカイブ×J リーグ コラボイベント」開催のお知らせ &nbsp;&nbsp; ガンバ大阪オフィシャルサイト",
+          "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE14aWhEd1EzTHMxeUlVWU9ZYjF2em11S2EyeEdhSXNwZEgtUkJmOEE0bGp3elFqd0NraTRhOXM3NE1KejFOYmFKUlZYZ0tJM2xFNkpvaDVSMkVnNi1x?oc=5",
+          "pubDate": "Sun, 22 Nov 2026 08:00:00 GMT"
+        },
+        {
           "title": "【公式】スマートフォン向けアプリゲーム「ブルーアーカイブ -Blue Archive-」とのコラボレーション企画を実施！～Ｊ１全20クラブの「応援生徒」が決定！オリジナルコラボグッズの販売や、「MUFG THE国立DAY」でのイベントなどを展開 - Ｊリーグ公式サイト",
           "description": "【公式】スマートフォン向けアプリゲーム「ブルーアーカイブ -Blue Archive-」とのコラボレーション企画を実施！～Ｊ１全20クラブの「応援生徒」が決定！オリジナルコラボグッズの販売や、「MUFG THE国立DAY」でのイベントなどを展開 &nbsp;&nbsp; Ｊリーグ公式サイト",
           "link": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE9QaERQNEt0LXdlNzBfZ05ZaG1FQW5vZjg3aW1JY2Ezd3JFeUJBNHZBMWM5dUFiVWFNcjUyb3NTU3hkMDg1OHhMZGdpajVkYmdiOEo2OA?oc=5",
@@ -266,12 +313,6 @@
           "description": "『ブルーアーカイブ』と「サンシャイン水族館」がコラボ！ ホシノやシロコたちが描かれたオリジナルグッズの販売などが12月11日からスタート &nbsp;&nbsp; eeo",
           "link": "https://news.google.com/rss/articles/CBMiVEFVX3lxTE1JVVVyYmVXb19Rd1k0Um54V3prampzZ1FsSk5pYmlfOXM1bGpFYU82elFteTRVd2tHQ3YwRmp6YjBIU1l4OWpaQ2oteGhTRFNseFZNVA?oc=5",
           "pubDate": "Fri, 13 Nov 2026 08:00:00 GMT"
-        },
-        {
-          "title": "【12/6更新】12/6（日）明治安田J1 第18節 横浜FM戦 「ブルーアーカイブ×J リーグ コラボイベント」開催のお知らせ - ガンバ大阪オフィシャルサイト",
-          "description": "【12/6更新】12/6（日）明治安田J1 第18節 横浜FM戦 「ブルーアーカイブ×J リーグ コラボイベント」開催のお知らせ &nbsp;&nbsp; ガンバ大阪オフィシャルサイト",
-          "link": "https://news.google.com/rss/articles/CBMiXEFVX3lxTE14aWhEd1EzTHMxeUlVWU9ZYjF2em11S2EyeEdhSXNwZEgtUkJmOEE0bGp3elFqd0NraTRhOXM3NE1KejFOYmFKUlZYZ0tJM2xFNkpvaDVSMkVnNi1x?oc=5",
-          "pubDate": "Sun, 22 Nov 2026 08:00:00 GMT"
         }
       ]
     }
