@@ -675,7 +675,7 @@ def main():
 
     # 3. 共有Googleカレンダー(.ics)の手動登録・修正・除外を反映
     print("[3/4] 共有Googleカレンダーの予定をマージ中...", flush=True)
-    clean_data = apply_google_calendar_overrides(clean_data, BA_SHARED_CALENDAR_ICS_URL)
+    clean_data = apply_google_calendar_overrides(clean_data, BA_SHARED_SHEET_CSV_URL)
 
     # 4. 精査済みデータを保存
     print("[4/4] 精査済みJSONを保存中...", flush=True)
