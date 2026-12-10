@@ -8,6 +8,8 @@ import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 import tomllib
+import csv
+import io
 
 from bs4 import BeautifulSoup
 from google import genai
@@ -24,7 +26,7 @@ if os.path.exists("secrets.toml"):
         secrets = tomllib.load(f)
 
 GEMINI_API_KEY = secrets.get("GEMINI_API_KEY") or os.environ.get("GEMINI_API_KEY")
-BA_SHARED_CALENDAR_ICS_URL = secrets.get("BA_SHARED_CALENDAR_ICS_URL") or os.environ.get("BA_SHARED_CALENDAR_ICS_URL")
+BA_SHARED_SHEET_CSV_URL = secrets.get("BA_SHARED_SHEET_CSV_URL") or os.environ.get("BA_SHARED_SHEET_CSV_URL")
 
 RAW_FILE_PATH = "data/ba_raw_info.json"
 CLEAN_FILE_PATH = "data/ba_clean_summary.json"
@@ -393,24 +395,23 @@ def _parse_ics_datetime(dt_str: str, is_end: bool = False) -> datetime | None:
     return None
 
 
-def apply_google_calendar_overrides(clean_data: dict, ics_url: str | None) -> dict:
-    """共有Googleカレンダー(.ics)の予定を読み込み、clean_data を上書き・追加・除外して返す"""
-    if not ics_url:
+def apply_google_sheet_overrides(clean_data: dict, csv_url: str | None) -> dict:
+    """共有Googleスプレッドシート(CSV公開URL)から「手動編集」「除外」の行を読み込み反映する"""
+    if not csv_url:
         return clean_data
 
     try:
-        res = requests.get(ics_url, timeout=HTTP_TIMEOUT)
+        res = requests.get(csv_url, timeout=HTTP_TIMEOUT)
         if res.status_code != 200:
-            print(f"  ⚠️ [共有カレンダー読込] HTTP {res.status_code} のためスキップします", flush=True)
+            print(f"  ⚠️ [共有シート読込] HTTP {res.status_code} のためスキップします", flush=True)
             return clean_data
 
-        raw_text = re.sub(r"\r?\n[ \t]", "", res.text)
-        vevents = re.findall(r"BEGIN:VEVENT([\s\S]*?)END:VEVENT", raw_text)
+        res.encoding = "utf-8"
+        reader = csv.DictReader(io.StringIO(res.text))
 
-        today_dt = get_now_jst()
         manual_game_events = []
         manual_real_events = []
-        exclude_keywords = []
+        exclude_titles = []
 
         tag_to_game_type = {
             "イベント": "イベント",
@@ -423,95 +424,76 @@ def apply_google_calendar_overrides(clean_data: dict, ics_url: str | None) -> di
             "メンテ": "メンテナンス",
             "メンテナンス": "メンテナンス",
             "生放送": "生放送",
-            "放送": "生放送",
             "その他": "その他",
         }
 
-        for block in vevents:
-            summary_m = re.search(r"^SUMMARY(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
-            dtstart_m = re.search(r"^DTSTART(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
-            dtend_m = re.search(r"^DTEND(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
-            desc_m = re.search(r"^DESCRIPTION(?:;[^:]*)?:(.*)$", block, re.MULTILINE)
+        for row in reader:
+            status = (row.get("状態") or "").strip()
+            cat    = (row.get("カテゴリ") or "イベント").strip()
+            title  = (row.get("タイトル") or "").strip()
+            start  = (row.get("開始日時") or "").strip()
+            end    = (row.get("終了日時") or "").strip()
+            note   = (row.get("補足・メモ") or "").strip()
+            url    = (row.get("URL") or "").strip()
 
-            if not summary_m or not dtstart_m:
+            if not title:
                 continue
 
-            raw_title = summary_m.group(1).replace("\\,", ",").replace("\\n", " ").strip()
-            start_dt = _parse_ics_datetime(dtstart_m.group(1), is_end=False)
-            end_dt = _parse_ics_datetime(dtend_m.group(1), is_end=True) if dtend_m else None
-            desc_text = desc_m.group(1).replace("\\,", ",").replace("\\n", " ").strip() if desc_m else ""
-
-            if end_dt and end_dt < today_dt:
+            if status == "除外":
+                exclude_titles.append(title)
                 continue
 
-            # 説明欄にURLがあれば抽出
-            url_m = re.search(r"https?://[^\s]+", desc_text)
-            ev_url = url_m.group(0) if url_m else ""
-
-            cat_tag = "イベント"
-            clean_title = raw_title
-            tag_m = re.match(r"^[【\[]([^】\]]+)[】\]]\s*(.+)$", raw_title)
-            if tag_m:
-                cat_tag = tag_m.group(1).strip()
-                clean_title = tag_m.group(2).strip()
-
-            if cat_tag in ["除外", "削除", "非表示"]:
-                exclude_keywords.append(clean_title)
-                continue
-
-            if cat_tag in ["コラボ", "リアル", "イベント(リアル)", "グッズ"]:
-                manual_real_events.append({
-                    "title": clean_title,
-                    "start_date": start_dt.strftime("%Y-%m-%d") if start_dt else None,
-                    "end_date": end_dt.strftime("%Y-%m-%d") if end_dt else None,
-                    "note": desc_text[:100] if desc_text else "共有カレンダー登録",
-                    "url": ev_url,
-                })
-            else:
-                g_type = tag_to_game_type.get(cat_tag, "イベント")
-                manual_game_events.append({
-                    "type": g_type,
-                    "title": clean_title,
-                    "start_dt": start_dt.strftime("%Y-%m-%d %H:%M") if start_dt else None,
-                    "end_dt": end_dt.strftime("%Y-%m-%d %H:%M") if end_dt else None,
-                    "url": ev_url,
-                })
+            # 「自動」以外の行（手動編集・メンバーが新規追加した空欄行）を優先採用
+            if status != "自動":
+                if cat in ["コラボ", "リアル", "グッズ"]:
+                    manual_real_events.append({
+                        "title": title,
+                        "start_date": start[:10] if start else None,
+                        "end_date": end[:10] if end else None,
+                        "note": note or "メンバー編集",
+                        "url": url,
+                    })
+                else:
+                    manual_game_events.append({
+                        "type": tag_to_game_type.get(cat, "イベント"),
+                        "title": title,
+                        "start_dt": start or None,
+                        "end_dt": end or None,
+                        "url": url,
+                    })
 
         def _norm(s: str) -> str:
             return re.sub(r"[\s「」『』【】()（）・]", "", s)
 
         def _should_drop(title_str: str, manual_list: list[dict]) -> bool:
-            if any(kw and kw in title_str for kw in exclude_keywords):
-                return True
             t_n = _norm(title_str)
+            if any(_norm(ex) == t_n or ex in title_str for ex in exclude_titles):
+                return True
             for m in manual_list:
                 m_n = _norm(m["title"])
                 if m_n and (m_n in t_n or t_n in m_n):
                     return True
             return False
 
-        # 既存リストから除外指定・カレンダー上書き対象を除去し、カレンダー側の項目を追加
-        filtered_game = [
+        clean_data["game_events"] = [
             ev for ev in clean_data.get("game_events", [])
             if not _should_drop(ev.get("title", ""), manual_game_events)
-        ]
-        filtered_real = [
+        ] + manual_game_events
+
+        clean_data["real_events"] = [
             ev for ev in clean_data.get("real_events", [])
             if not _should_drop(ev.get("title", ""), manual_real_events)
-        ]
+        ] + manual_real_events
 
-        clean_data["game_events"] = filtered_game + manual_game_events
-        clean_data["real_events"] = filtered_real + manual_real_events
-        clean_data["calendar_merged"] = True
-
+        clean_data["sheet_merged"] = True
         print(
-            f"  └ [共有カレンダー反映成功] ゲーム予定:{len(manual_game_events)}件 / リアル予定:{len(manual_real_events)}件 / 除外指定:{len(exclude_keywords)}件",
+            f"  └ [共有シート反映成功] ゲーム手動:{len(manual_game_events)}件 / リアル手動:{len(manual_real_events)}件 / 除外:{len(exclude_titles)}件",
             flush=True,
         )
         return clean_data
 
     except Exception as e:
-        print(f"  ⚠️ [共有カレンダー読込エラー] {e}", flush=True)
+        print(f"  ⚠️ [共有シート読込エラー] {e}", flush=True)
         return clean_data
 
 
