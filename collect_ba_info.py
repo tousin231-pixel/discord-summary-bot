@@ -46,6 +46,9 @@ GEMINI_HTTP_TIMEOUT_MS = 240000
 MAX_RETRIES_PER_MODEL = 3
 RETRY_WAIT_SEC = 15
 
+DISCORD_BOT_TOKEN = secrets.get("DISCORD_BOT_TOKEN") or os.environ.get("DISCORD_BOT_TOKEN")
+FORUM_CHANNEL_ID = "1419978214394167296"  # 雑多フォーラム親ID
+
 GEMINI_MODELS = [
     "gemini-4-hydrogen",
     "gemini-3.6-flash",
@@ -362,6 +365,47 @@ def fetch_google_rss_queries() -> list[dict]:
             print(f"  ⚠️ Google RSS取得エラー ({item['label']}): {e}", flush=True)
 
     return results
+
+def fetch_forum_threads() -> list[dict]:
+    if not DISCORD_BOT_TOKEN:
+        return []
+    headers = {"Authorization": f"Bot {DISCORD_BOT_TOKEN}"}
+    try:
+        ch_res = requests.get(f"https://discord.com/api/v10/channels/{FORUM_CHANNEL_ID}", headers=headers, timeout=HTTP_TIMEOUT)
+        guild_id = ch_res.json().get("guild_id") if ch_res.status_code == 200 else None
+        if not guild_id:
+            return []
+        th_res = requests.get(f"https://discord.com/api/v10/guilds/{guild_id}/threads/active", headers=headers, timeout=HTTP_TIMEOUT)
+        if th_res.status_code != 200:
+            return []
+        return [
+            {"id": th["id"], "name": th.get("name", "")}
+            for th in th_res.json().get("threads", [])
+            if th.get("parent_id") == FORUM_CHANNEL_ID
+        ]
+    except Exception:
+        return []
+
+def match_threads_to_events(events: list[dict], threads: list[dict]) -> list[dict]:
+    if not threads:
+        return events
+    def _norm(s: str) -> str:
+        s = re.sub(r"【[^】]+】|\[[^\]]+\]", "", s)
+        return re.sub(r"[\s ・〜～!！?？\-―_（）()「」『』]", "", s).lower()
+
+    norm_threads = [(th["id"], th["name"], _norm(th["name"])) for th in threads if len(_norm(th["name"])) >= 3]
+    for ev in events:
+        if ev.get("thread_id"):
+            continue
+        ev_norm = _norm(ev.get("title", ""))
+        if len(ev_norm) < 3:
+            continue
+        for th_id, th_name, th_norm in norm_threads:
+            if ev_norm in th_norm or th_norm in ev_norm:
+                ev["thread_id"] = th_id
+                print(f"  └ [スレッド自動紐付け] 『{ev['title']}』 → #{th_name} ({th_id})", flush=True)
+                break
+    return events
 
 
 # =========================================================
