@@ -390,6 +390,27 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     if not timeline_items:
         return None
 
+    # 表示順の優先度（数字が小さいほど上に表示）
+    category_order = {
+        "イベント": 1,
+        "ピックアップ募集": 2,
+        "バトル": 3,
+        "生放送": 4,
+        "メンテナンス": 5,
+        "その他": 6,   # 倍CPなど
+        "コラボ": 7,
+    }
+    max_dt = datetime.max.replace(tzinfo=JST)
+
+    timeline_items = sorted(
+        timeline_items,
+        key=lambda item: (
+            category_order.get(item.get("category", "その他"), 99),
+            item.get("end_dt") or item.get("exchange_end_dt") or max_dt,
+            item.get("start_dt") or max_dt,
+        ),
+    )
+
     now_jst = get_now_jst()
     today_date = now_jst.date()
 
