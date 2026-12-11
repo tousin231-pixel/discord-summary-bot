@@ -62,8 +62,8 @@ STICKER = {
 
 # リアクション用カスタム絵文字
 EMOJI = {
-    "MADA":       "mada:1580833037284016188",        # まだ
-    "YOSHI":      "yoshi:1498176479131865118",       # ヨシ！
+    "NO":         "no:1569715709473329232",          # NO!（モモイ）
+    "YES":        "yes:1569715675998584903",         # YES!（ミドリ）
     "PURPLE_ENV": "purple_env:1575147263578083348",  # 紫封筒
     "BLUE_ENV":   "blue_env:1575147305336709200",    # 青封筒
 }
@@ -227,7 +227,7 @@ def main():
             )
             if thread_id:
                 msg += f"\n感想スレッド: <#{thread_id}>"
-            if send_discord_message(CHANNEL_GENERAL, msg, STICKER["KANOE"], [EMOJI["MADA"], EMOJI["YOSHI"]]):
+            if send_discord_message(CHANNEL_GENERAL, msg, STICKER["KANOE"], [EMOJI["NO"], EMOJI["YES"]]):
                 flags = add_flag(flags, "END_PRE")
 
         # F. イベント報酬受取期限前日（前日21時台に1回）
@@ -237,7 +237,7 @@ def main():
                 f"**『{title}』** のショップ報酬交換は **明日 {ex_end_label}** で終了します！\n"
                 f"交換アイテムの取り忘れがないか今のうちにチェックしましょう！"
             )
-            if send_discord_message(CHANNEL_GENERAL, msg, STICKER["MIYAKO"], [EMOJI["MADA"], EMOJI["YOSHI"]]):
+            if send_discord_message(CHANNEL_GENERAL, msg, STICKER["MIYAKO"], [EMOJI["NO"], EMOJI["YES"]]):
                 flags = add_flag(flags, "EXCHANGE_PRE")
 
         # G. バトル系（総力戦・大決戦・合火演・制約解除）終了前日（各専用チャンネルへ前日21時台に1回）
@@ -248,7 +248,7 @@ def main():
                 f"**『{title}』** は **明日 {end_label}** に終了します！\n"
                 f"チケットの消化漏れや模擬戦・本番の詰め忘れはありませんか？"
             )
-            if send_discord_message(target_battle_ch, msg, STICKER["RENA"], [EMOJI["MADA"], EMOJI["YOSHI"]]):
+            if send_discord_message(target_battle_ch, msg, STICKER["RENA"], [EMOJI["NO"], EMOJI["YES"]]):
                 flags = add_flag(flags, "BATTLE_PRE")
 
         if flags != orig_flags:
@@ -265,7 +265,7 @@ def main():
             "以下のイベントでデイリーミッションが開催中です。受け取り忘れはありませんか？\n"
             + "\n".join(lines)
         )
-        send_discord_message(CHANNEL_GENERAL, msg, STICKER["LOVE"], [EMOJI["MADA"], EMOJI["YOSHI"]])
+        send_discord_message(CHANNEL_GENERAL, msg, STICKER["LOVE"], [EMOJI["NO"], EMOJI["YES"]])
 
     # 2. 通知履歴フラグをスプレッドシートへ書き戻し
     if flag_updates and GAS_WEBAPP_URL:
