@@ -34,18 +34,30 @@ GAS_WEBHOOK_TOKEN = (
 SHEET_EVENTS = "ブルアカイベント一覧"
 
 # 投稿先チャンネルID
-CHANNEL_GENERAL = "1376909055091671071"  # 雑談チャンネル
-CHANNEL_BATTLE = "1379058754716307516"   # バトルチャンネル
+CHANNEL_GENERAL = "1376909055091671071"          # ブルアカ雑談
+CHANNEL_RAID = "1379058754716307516"             # 総力戦・大決戦
+CHANNEL_JOINT_FIRING = "1380191122948624517"     # 合同火力演習
+CHANNEL_TACTICAL = "1377257209083203614"         # 戦術対抗戦・編成
+CHANNEL_FINAL_RESTRICTION = "1386327021704974478" # 制約解除決戦
+
+# カテゴリ別のバトル投稿先マッピング
+BATTLE_CHANNEL_MAP = {
+    "総力戦": CHANNEL_RAID,
+    "大決戦": CHANNEL_RAID,
+    "合火演": CHANNEL_JOINT_FIRING,
+    "制約解除": CHANNEL_FINAL_RESTRICTION,
+    "バトル": CHANNEL_RAID,
+}
 
 # カスタムスタンプID
 STICKER = {
     "LOVE":          "1580821250626818079",  # ラブ（夜デイリー）
-    "RENA":          "1580829044046569532",  # レナ（バトル最終日前）
+    "RENA":          "1580829044046569532",  # レナ（バトル最終日前日）
     "MAGICAL_REISA": "1580825922313912400",  # マジカルレイサ（イベント開始・スレッド誘導）
     "KANOE":         "1580824433235468288",  # カノエ（イベント終了前日）
     "MIYAKO":        "1569868633989972049",  # ミヤコ（受取期限前日）
     "REISA":         "1574979359591374999",  # レイサ（メンテ予告）
-    "ARONA":         "1580830963661930567",  # アロナ（ガチャ最終日）
+    "ARONA":         "1580830963661930567",  # アロナ（ガチャ終了前日）
 }
 
 # リアクション用カスタム絵文字
@@ -171,7 +183,7 @@ def main():
 
         is_ongoing = (not start_dt or start_dt <= now) and (not end_dt or end_dt > now)
 
-        # A. 21時台：デイリーミッション対象イベントの収集
+        # A. 21時台：デイリーミッション対象イベントの収集（ブルアカ雑談へまとめて送信）
         if hour in (21, 22) and has_daily and is_ongoing and f"DAILY_{today_str}" not in flags:
             daily_events_today.append({"title": title, "thread_id": thread_id})
             flags = add_flag(flags, f"DAILY_{today_str}")
@@ -196,17 +208,17 @@ def main():
                 if send_discord_message(CHANNEL_GENERAL, msg, STICKER["REISA"], []):
                     flags = add_flag(flags, "MAINT_PRE")
 
-        # D. ガチャ（ピックアップ募集）最終日（当日朝8時以降に1回）
-        if category == "募集" and end_dt and end_dt > now and end_str == today_str and hour >= 8 and "GACHA_LAST" not in flags:
+        # D. ガチャ（ピックアップ募集）終了前日（前日21時台に1回）
+        if category == "募集" and end_dt and end_dt > now and end_str == tomorrow_str and hour in (21, 22) and "GACHA_LAST" not in flags:
             msg = (
-                f"💎 **ピックアップ募集 最終日！**\n"
-                f"**『{title}』** は本日 **{end_label}** までです！\n"
+                f"💎 **ピックアップ募集 終了前日リマインド！**\n"
+                f"**『{title}』** は **明日 {end_label}** までです！\n"
                 f"引き忘れや呼び出しポイント（天井）の交換漏れにご注意ください！"
             )
             if send_discord_message(CHANNEL_GENERAL, msg, STICKER["ARONA"], [EMOJI["PURPLE_ENV"], EMOJI["BLUE_ENV"]]):
                 flags = add_flag(flags, "GACHA_LAST")
 
-        # E. イベント終了前日（21時台に1回）
+        # E. イベント終了前日（前日21時台に1回）
         if category == "イベント" and end_dt and end_dt > now and end_str == tomorrow_str and hour in (21, 22) and "END_PRE" not in flags:
             msg = (
                 f"⏳ **イベント終了前日リマインド**\n"
@@ -218,7 +230,7 @@ def main():
             if send_discord_message(CHANNEL_GENERAL, msg, STICKER["KANOE"], [EMOJI["MADA"], EMOJI["YOSHI"]]):
                 flags = add_flag(flags, "END_PRE")
 
-        # F. イベント報酬受取期限前日（21時台に1回）
+        # F. イベント報酬受取期限前日（前日21時台に1回）
         if ex_end_dt and ex_end_dt > now and ex_end_str == tomorrow_str and hour in (21, 22) and "EXCHANGE_PRE" not in flags:
             msg = (
                 f"🎁 **報酬交換・受取期限 前日リマインド**\n"
@@ -228,20 +240,21 @@ def main():
             if send_discord_message(CHANNEL_GENERAL, msg, STICKER["MIYAKO"], [EMOJI["MADA"], EMOJI["YOSHI"]]):
                 flags = add_flag(flags, "EXCHANGE_PRE")
 
-        # G. バトル系（総力戦・大決戦・合火演・制約解除）最終日前日（21時台に1回）
-        if category in ("総力戦", "大決戦", "合火演", "制約解除", "バトル") and end_dt and end_dt > now and end_str == tomorrow_str and hour in (21, 22) and "BATTLE_PRE" not in flags:
+        # G. バトル系（総力戦・大決戦・合火演・制約解除）終了前日（各専用チャンネルへ前日21時台に1回）
+        if category in BATTLE_CHANNEL_MAP and end_dt and end_dt > now and end_str == tomorrow_str and hour in (21, 22) and "BATTLE_PRE" not in flags:
+            target_battle_ch = BATTLE_CHANNEL_MAP[category]
             msg = (
                 f"⚔️ **{category} 終了前日リマインド**\n"
                 f"**『{title}』** は **明日 {end_label}** に終了します！\n"
                 f"チケットの消化漏れや模擬戦・本番の詰め忘れはありませんか？"
             )
-            if send_discord_message(CHANNEL_BATTLE, msg, STICKER["RENA"], [EMOJI["MADA"], EMOJI["YOSHI"]]):
+            if send_discord_message(target_battle_ch, msg, STICKER["RENA"], [EMOJI["MADA"], EMOJI["YOSHI"]]):
                 flags = add_flag(flags, "BATTLE_PRE")
 
         if flags != orig_flags:
             flag_updates.append({"title": title, "flags": flags})
 
-    # 21時台のデイリーミッション確認まとめ投稿
+    # 21時台のデイリーミッション確認まとめ投稿（ブルアカ雑談へ）
     if hour in (21, 22) and daily_events_today:
         lines = [
             f"・**{ev['title']}**（<#{ev['thread_id']}>）" if ev["thread_id"] else f"・**{ev['title']}**"
