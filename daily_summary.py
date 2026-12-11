@@ -68,6 +68,13 @@ DISCORD_HEADERS = {
     "Content-Type": "application/json",
 }
 
+GAS_WEBAPP_URL = secrets.get("GAS_WEBAPP_URL") or os.environ.get("GAS_WEBAPP_URL")
+GAS_WEBHOOK_TOKEN = (
+    secrets.get("GAS_WEBHOOK_TOKEN")
+    or os.environ.get("GAS_WEBHOOK_TOKEN")
+    or "bluearchive-schale-secret-2026"
+)
+
 TARGET_CHANNEL_ID = "1552352658445181059"  # デイリー要約（本番）
 ACTIVE_TARGET_CHANNEL_ID = TEST_THREAD_ID if TEST_MODE else TARGET_CHANNEL_ID
 POLL_CHANNEL_ID = "1526389409841152150"    # 投票置き場
@@ -318,30 +325,33 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
             "exchange_end_dt": exchange_end_dt,
         })
 
-    # 2. ニュース・公式情報の読み込み（過去26時間以内のトピックを抽出）
+    # 2. ニュース・公式情報の読み込み（E列「朝刊紹介」が未チェックのものだけを抽出）
     short_topics = []
+    picked_news_urls = []
     news_rows = fetch_sheet_rows(SHEET_NEWS)
-    for row in reversed(news_rows):  # 新しい行を優先して上から見る
+    for row in reversed(news_rows):
+        already_posted = str(row.get("朝刊紹介") or "").strip().upper() in ("TRUE", "1", "済", "YES")
+        if already_posted:
+            continue
+
         title = (row.get("タイトル") or row.get("内容") or "").strip()
         url = (row.get("URL") or "").strip()
         media = (row.get("媒体") or row.get("カテゴリ") or "").strip()
-        pub_raw = (row.get("公開日時") or row.get("取得日時") or "").strip()
+        pub_raw = (row.get("取得日時") or row.get("公開日時") or "").strip()
 
         if not title:
             continue
 
         pub_dt = parse_flexible_datetime(pub_raw, is_end=False)
-        if pub_dt and (today_dt - pub_dt).total_seconds() > 26 * 3600:
-            continue
-
         icon = "🎬" if ("YouTube" in media or "動画" in media or "youtube.com" in url) else "🐦"
         date_disp = f" ({pub_dt.strftime('%m/%d %H:%M')})" if pub_dt else ""
         line = f"・{icon} {title}{date_disp}"
         if url:
             line += f"\n  {url}"
+            picked_news_urls.append(url)
         short_topics.append(line)
 
-        if len(short_topics) >= 3:
+        if len(short_topics) >= 4:
             break
 
     short_text = (
@@ -350,8 +360,7 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
         else "新着動画や特別なお知らせはありません。（開催中スケジュールは添付画像をご確認ください！）"
     )
 
-    return short_text, timeline_items
-
+    return short_text, timeline_items, picked_news_urls
 
 def _load_japanese_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     """実行環境（Ubuntu / Windows / Mac）から日本語フォントを探して読み込む"""
@@ -927,6 +936,22 @@ def generate_and_post(
     models_list: list[str] = None,
     image_path: str = None,
 ) -> str:
+    if not TEST_MODE and picked_news_urls and GAS_WEBAPP_URL:
+        try:
+            requests.post(
+                GAS_WEBAPP_URL,
+                json={
+                    "token": GAS_WEBHOOK_TOKEN,
+                    "action": "mark_news_posted",
+                    "urls": picked_news_urls,
+                },
+                timeout=15,
+                allow_redirects=True,
+            )
+            print(f"  └ [朝刊紹介フラグ更新] {len(picked_news_urls)}件にチェックを入れました", flush=True)
+        except Exception as e:
+            print(f"  ⚠️ [朝刊紹介フラグ更新エラー] {e}", flush=True)
+            
     if models_list is None:
         models_list = LIGHT_GEMINI_MODELS
 
@@ -1036,6 +1061,8 @@ def generate_and_post(
         time.sleep(POST_SLEEP_SEC)
 
     return summary_text
+
+
 
 
 # =========================================================
