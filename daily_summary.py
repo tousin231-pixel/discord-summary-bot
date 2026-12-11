@@ -956,23 +956,7 @@ def generate_and_post(
     timeout_sec: int = GEMINI_HTTP_TIMEOUT_MS // 1000,
     models_list: list[str] = None,
     image_path: str = None,
-) -> str:
-    if not TEST_MODE and picked_news_urls and GAS_WEBAPP_URL:
-        try:
-            requests.post(
-                GAS_WEBAPP_URL,
-                json={
-                    "token": GAS_WEBHOOK_TOKEN,
-                    "action": "mark_news_posted",
-                    "urls": picked_news_urls,
-                },
-                timeout=15,
-                allow_redirects=True,
-            )
-            print(f"  └ [朝刊紹介フラグ更新] {len(picked_news_urls)}件にチェックを入れました", flush=True)
-        except Exception as e:
-            print(f"  ⚠️ [朝刊紹介フラグ更新エラー] {e}", flush=True)
-            
+) -> str:            
     if models_list is None:
         models_list = LIGHT_GEMINI_MODELS
 
@@ -1266,7 +1250,7 @@ Discordサーバー「足跡の化石」の先生たちに向けて
         image_path=timeline_img_path,
     )
     
-   if not TEST_MODE and picked_news_urls and GAS_WEBAPP_URL:
+    if not TEST_MODE and picked_news_urls and GAS_WEBAPP_URL:
         try:
             requests.post(
                 GAS_WEBAPP_URL,
