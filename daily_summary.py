@@ -293,7 +293,7 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
     event_rows = fetch_sheet_rows(SHEET_EVENTS)
     for row in event_rows:
         if (row.get("状態") or "").strip() == "除外":
-        continue
+            continue
         raw_cat = (row.get("カテゴリ") or "").strip()
         title = (row.get("タイトル") or "").strip()
         if not title:
