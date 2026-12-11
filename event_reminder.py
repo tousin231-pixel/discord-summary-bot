@@ -64,8 +64,8 @@ STICKER = {
 EMOJI = {
     "NO":         "no:1569715709473329232",          # NO!（モモイ）
     "YES":        "yes:1569715675998584903",         # YES!（ミドリ）
-    "PURPLE_ENV": "purple_env:1575147263578083348",  # 紫封筒
-    "BLUE_ENV":   "blue_env:1575147305336709200",    # 青封筒
+    "PURPLE_ENV": "purple_archive:1575147263578083348",  # 紫封筒
+    "BLUE_ENV":   "blue_archive:1575147305336709200",    # 青封筒
 }
 
 JST = timezone(timedelta(hours=9))
