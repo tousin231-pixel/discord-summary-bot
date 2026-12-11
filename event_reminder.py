@@ -172,7 +172,7 @@ def main():
         is_ongoing = (not start_dt or start_dt <= now) and (not end_dt or end_dt > now)
 
         # A. 21時台：デイリーミッション対象イベントの収集
-        if hour == 21 and has_daily and is_ongoing and f"DAILY_{today_str}" not in flags:
+        if hour in (21, 22) and has_daily and is_ongoing and f"DAILY_{today_str}" not in flags:
             daily_events_today.append({"title": title, "thread_id": thread_id})
             flags = add_flag(flags, f"DAILY_{today_str}")
 
@@ -207,7 +207,7 @@ def main():
                 flags = add_flag(flags, "GACHA_LAST")
 
         # E. イベント終了前日（21時台に1回）
-        if category == "イベント" and end_dt and end_dt > now and end_str == tomorrow_str and hour == 21 and "END_PRE" not in flags:
+        if category == "イベント" and end_dt and end_dt > now and end_str == tomorrow_str and hour in (21, 22) and "END_PRE" not in flags:
             msg = (
                 f"⏳ **イベント終了前日リマインド**\n"
                 f"**『{title}』** の本編開催は **明日 {end_label}** までです！\n"
@@ -219,7 +219,7 @@ def main():
                 flags = add_flag(flags, "END_PRE")
 
         # F. イベント報酬受取期限前日（21時台に1回）
-        if ex_end_dt and ex_end_dt > now and ex_end_str == tomorrow_str and hour == 21 and "EXCHANGE_PRE" not in flags:
+        if ex_end_dt and ex_end_dt > now and ex_end_str == tomorrow_str and hour in (21, 22) and "EXCHANGE_PRE" not in flags:
             msg = (
                 f"🎁 **報酬交換・受取期限 前日リマインド**\n"
                 f"**『{title}』** のショップ報酬交換は **明日 {ex_end_label}** で終了します！\n"
@@ -229,7 +229,7 @@ def main():
                 flags = add_flag(flags, "EXCHANGE_PRE")
 
         # G. バトル系（総力戦・大決戦・合火演・制約解除）最終日前日（21時台に1回）
-        if category in ("総力戦", "大決戦", "合火演", "制約解除", "バトル") and end_dt and end_dt > now and end_str == tomorrow_str and hour == 21 and "BATTLE_PRE" not in flags:
+        if category in ("総力戦", "大決戦", "合火演", "制約解除", "バトル") and end_dt and end_dt > now and end_str == tomorrow_str and hour in (21, 22) and "BATTLE_PRE" not in flags:
             msg = (
                 f"⚔️ **{category} 終了前日リマインド**\n"
                 f"**『{title}』** は **明日 {end_label}** に終了します！\n"
@@ -242,7 +242,7 @@ def main():
             flag_updates.append({"title": title, "flags": flags})
 
     # 21時台のデイリーミッション確認まとめ投稿
-    if hour == 21 and daily_events_today:
+    if hour in (21, 22) and daily_events_today:
         lines = [
             f"・**{ev['title']}**（<#{ev['thread_id']}>）" if ev["thread_id"] else f"・**{ev['title']}**"
             for ev in daily_events_today
