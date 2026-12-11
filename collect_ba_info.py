@@ -590,6 +590,11 @@ def main():
         print("❌ Geminiによる精査に失敗したため終了します。", flush=True)
         return
 
+    # 3.5. 雑多フォーラムのアクティブスレッドとイベントを自動紐付け
+    forum_threads = fetch_forum_threads()
+    if forum_threads:
+        clean_data["events"] = match_threads_to_events(clean_data.get("events", []), forum_threads)
+
     # 4. GAS経由でスプレッドシートへ直接反映
     print("[4/4] GAS経由でスプレッドシートを更新中...", flush=True)
     ok = push_to_google_sheet_via_gas(clean_data)
