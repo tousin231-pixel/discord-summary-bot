@@ -1088,7 +1088,8 @@ def main():
     weekday_str = "月火水木金土日"[now_jst.weekday()]
     date_context = f"{now_jst.year}年{now_jst.month}月{now_jst.day}日（{weekday_str}曜日）"
 
-    short_topics_text, timeline_items = load_schedule_and_news_from_sheet()
+    # 変更前: short_topics_text, timeline_items = load_schedule_and_news_from_sheet()
+    short_topics_text, timeline_items, picked_news_urls = load_schedule_and_news_from_sheet()
     timeline_img_path = generate_timeline_image(timeline_items)
 
     today_student_birthday = get_today_bluearchive_birthdays()
@@ -1243,6 +1244,23 @@ Discordサーバー「足跡の化石」の先生たちに向けて
         models_list=active_models,
         image_path=timeline_img_path,
     )
+    
+   if not TEST_MODE and picked_news_urls and GAS_WEBAPP_URL:
+        try:
+            requests.post(
+                GAS_WEBAPP_URL,
+                json={
+                    "token": GAS_WEBHOOK_TOKEN,
+                    "action": "mark_news_posted",
+                    "urls": picked_news_urls,
+                },
+                timeout=15,
+                allow_redirects=True,
+            )
+            print(f"  └ [朝刊紹介フラグ更新] {len(picked_news_urls)}件にチェックを入れました", flush=True)
+        except Exception as e:
+            print(f"  ⚠️ [朝刊紹介フラグ更新エラー] {e}", flush=True)
+
     time.sleep(BETWEEN_MESSAGES_SLEEP_SEC)
 
     generate_and_post(
