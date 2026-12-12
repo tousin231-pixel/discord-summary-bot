@@ -128,7 +128,9 @@ def send_discord_message(channel_id: str, content: str, sticker_id: str | None, 
             time.sleep(0.4)
             encoded = urllib.parse.quote(emoji)
             r_url = f"https://discord.com/api/v10/channels/{channel_id}/messages/{msg_id}/reactions/{encoded}/@me"
-            requests.put(r_url, headers={"Authorization": f"Bot {DISCORD_BOT_TOKEN}"}, timeout=10)
+            r_res = requests.put(r_url, headers={"Authorization": f"Bot {DISCORD_BOT_TOKEN}"}, timeout=10)
+            if r_res.status_code != 204:
+                print(f"  ⚠️ リアクション付与エラー [{emoji}] ({r_res.status_code}): {r_res.text}", flush=True)
 
     return True
 
