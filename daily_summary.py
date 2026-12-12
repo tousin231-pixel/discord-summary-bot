@@ -77,6 +77,10 @@ GAS_WEBHOOK_TOKEN = (
 
 TARGET_CHANNEL_ID = "1552352658445181059"  # デイリー要約（本番）
 ACTIVE_TARGET_CHANNEL_ID = TEST_THREAD_ID if TEST_MODE else TARGET_CHANNEL_ID
+BA_CHAT_CHANNEL_ID = "1376909055091671071"  # ブルアカ雑談（本番）
+ACTIVE_BA_CHAT_CHANNEL_ID = TEST_THREAD_ID if TEST_MODE else BA_CHAT_CHANNEL_ID
+TIMELINE_IMAGE_PATH = "ba_timeline.png"
+INGAME_TIMELINE_IMAGE_PATH = "ba_timeline_ingame.png"
 POLL_CHANNEL_ID = "1526389409841152150"    # 投票置き場
 FORUM_CHANNEL_ID = "1419978214394167296"   # フォーラム親ID
 
@@ -418,12 +422,15 @@ def _load_japanese_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont
     return ImageFont.load_default()
 
 
-def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IMAGE_PATH) -> str | None:
+def generate_timeline_image(
+    timeline_items: list,
+    output_path: str = TIMELINE_IMAGE_PATH,
+    title_prefix: str = "ブルアカ開催スケジュール",
+) -> str | None:
     """開催中・開催予定のイベントスケジュールをガントチャート画像(PNG)として生成する（2x高画質描画・単発対応）"""
     if not timeline_items:
         return None
 
-    # 表示順の優先度（数字が小さいほど上に表示）
     category_order = {
         "イベント": 1,
         "ピックアップ募集": 2,
@@ -447,12 +454,10 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     now_jst = get_now_jst()
     today_date = now_jst.date()
 
-    # 表示ウィンドウ：3日前 〜 17日後（計21日間＝3の倍数で等間隔）
     window_start_date = today_date - timedelta(days=3)
     total_days = 21
     window_end_date = window_start_date + timedelta(days=total_days - 1)
 
-    # 2倍スーパーサンプリング描画（最後にLANCZOS縮小して文字と線をクッキリさせる）
     S = 2
     base_width = 1100
     base_header_height = 88
@@ -472,7 +477,6 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
 
     height = header_height + (len(timeline_items) * row_height) + footer_height
 
-    # カラーパレット
     bg_color = (246, 249, 253)
     header_bg = (24, 48, 82)
     row_even_bg = (255, 255, 255)
@@ -506,7 +510,7 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
 
     # 1. ヘッダー背景とタイトル
     draw.rectangle([0, 0, width, 50 * S], fill=header_bg)
-    header_title = f"SCHALE SCHEDULE  |  ブルアカ開催スケジュール ({now_jst.strftime('%Y/%m/%d')} 時点)"
+    header_title = f"SCHALE SCHEDULE  |  {title_prefix} ({now_jst.strftime('%Y/%m/%d')} 時点)"
     draw.text((20 * S, 13 * S), header_title, fill=(255, 255, 255), font=font_title)
 
     # 2. 日付軸ヘッダー背景
@@ -514,7 +518,7 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     draw.line([0, header_height, width, header_height], fill=(190, 202, 218), width=2 * S)
     draw.text((20 * S, 62 * S), "コンテンツ / イベント名", fill=text_dark, font=font_day)
 
-    # 3. 各行の背景（縞模様）とグリッド線
+    # 3. 各行の背景とグリッド線
     for idx in range(len(timeline_items)):
         y0 = header_height + idx * row_height
         y1 = y0 + row_height
@@ -550,6 +554,9 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
 
     draw.line([left_col_width, 50 * S, left_col_width, height - footer_height], fill=(180, 194, 212), width=2 * S)
 
+    used_categories = set()
+    has_exchange_bar = False
+
     # 5. 各イベントのラベルとガントバー描画
     for idx, item in enumerate(timeline_items):
         y0 = header_height + idx * row_height
@@ -560,7 +567,8 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         e_dt = item.get("end_dt")
         ex_dt = item.get("exchange_end_dt")
 
-        # 終了日が未定（None）の場合は、開始日当日の23:59終了として単発バー扱い
+        used_categories.add(cat)
+
         is_undetermined_end = (e_dt is None)
         effective_e_dt = e_dt if e_dt is not None else (
             s_dt.replace(hour=23, minute=59, second=59) if s_dt else now_jst.replace(hour=23, minute=59, second=59)
@@ -568,13 +576,11 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
 
         bar_color = category_colors.get(cat, category_colors["その他"])
 
-        # カテゴリバッジ
         badge_text = raw_cat[:5] if raw_cat else cat[:5]
         badge_w = (len(badge_text) * 12 + 12) * S
         draw.rounded_rectangle([14 * S, y0 + 6 * S, 14 * S + badge_w, y0 + 23 * S], radius=4 * S, fill=bar_color)
         draw.text((20 * S, y0 + 7 * S), badge_text, fill=(255, 255, 255), font=font_badge)
 
-        # 期間テキスト
         s_disp = s_dt.strftime("%m/%d %H:%M") if s_dt else "開催中"
         e_disp = "終了日未定(単発)" if is_undetermined_end else e_dt.strftime("%m/%d %H:%M")
         period_str = f"{s_disp} ～ {e_disp}"
@@ -582,14 +588,12 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
             period_str += f" (受取～{ex_dt.strftime('%m/%d')})"
         draw.text((14 * S + badge_w + 8 * S, y0 + 7 * S), period_str, fill=text_muted, font=font_badge)
 
-        # イベント名（26文字超は省略）
         disp_title = title if len(title) <= 26 else title[:25] + "…"
         draw.text((14 * S, y0 + 26 * S), disp_title, fill=text_dark, font=font_item)
 
         bar_y0 = y0 + 11 * S
         bar_y1 = y0 + row_height - 11 * S
 
-        # (A) メイン開催期間のバー描画
         main_drawn_right_x = None
         if effective_e_dt >= now_jst:
             eff_start = s_dt.date() if s_dt else window_start_date
@@ -604,7 +608,6 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
                 if bx1 <= bx0 + 6 * S:
                     bx1 = bx0 + 10 * S
 
-                # 終了日確定かつ残り48時間以内のみ警告レッドにする
                 if (not is_undetermined_end) and (effective_e_dt - now_jst).total_seconds() <= 48 * 3600:
                     fill_bar = (225, 45, 57)
                 else:
@@ -613,7 +616,6 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
                 draw.rounded_rectangle([bx0, bar_y0, bx1, bar_y1], radius=6 * S, fill=fill_bar)
                 main_drawn_right_x = bx1
 
-                # メイン期間の残り日数ラベル（終了日未定のときは残り日数を出さない）
                 if not is_undetermined_end:
                     diff = effective_e_dt - now_jst
                     if diff.days >= 1:
@@ -627,8 +629,8 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
                     elif not (ex_dt and ex_dt > effective_e_dt) and bx1 + text_w + 6 * S < width - 5 * S:
                         draw.text((bx1 + 5 * S, y0 + 16 * S), rem_label, fill=fill_bar, font=font_bar)
 
-        # (B) 受取終了期間（終了日時 〜 受取終了日時）の別色バー描画
         if ex_dt and ex_dt > effective_e_dt and ex_dt >= now_jst:
+            has_exchange_bar = True
             ex_start_date = effective_e_dt.date()
             ex_end_date = ex_dt.date()
 
@@ -654,7 +656,7 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
                     elif ex_x1 + ex_tw + 6 * S < width - 5 * S:
                         draw.text((ex_x1 + 5 * S, y0 + 16 * S), ex_rem, fill=exchange_bar_color, font=font_bar)
 
-    # 6. TODAY（今日）の赤い基準線を最前面に引く
+    # 6. TODAY基準線
     today_offset = (today_date - window_start_date).days + (now_jst.hour / 24.0)
     if 0 <= today_offset <= total_days:
         tx = left_col_width + today_offset * day_width
@@ -662,21 +664,74 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         draw.rectangle([tx - 24 * S, 35 * S, tx + 24 * S, 50 * S], fill=today_line_color)
         draw.text((tx - 20 * S, 36 * S), "TODAY", fill=(255, 255, 255), font=font_badge)
 
-    # 7. フッター凡例（報酬受取期間を含む）
+    # 7. フッター凡例（登場したカテゴリのみ表示）
     fy = height - footer_height + 10 * S
     lx = 20 * S
-    legend_items = list(category_colors.items()) + [("報酬受取", exchange_bar_color)]
+    legend_items = [(k, v) for k, v in category_colors.items() if k in used_categories]
+    if has_exchange_bar:
+        legend_items.append(("報酬受取", exchange_bar_color))
+
     for label, col in legend_items:
         draw.rectangle([lx, fy + 2 * S, lx + 13 * S, fy + 15 * S], fill=col)
         draw.text((lx + 18 * S, fy), label, fill=text_muted, font=font_sub)
         lx += (len(label) * 13 + 32) * S
 
-    # 2倍解像度から高品質リサンプリング（LANCZOS）で等倍サイズへ縮小して保存
     final_img = img.resize((width // S, height // S), Image.Resampling.LANCZOS)
     final_img.save(output_path, "PNG", optimize=True)
     print(f"  └ [タイムライン画像生成成功] {output_path} ({width // S}x{height // S})", flush=True)
     return output_path
 
+def post_ingame_schedule_to_chat(timeline_items: list, now_jst: datetime):
+    """ゲーム内情報（イベント・募集・バトル・その他）のみを画像化して #ブルアカ雑談 へ投稿する"""
+    ingame_categories = {"イベント", "ピックアップ募集", "バトル", "その他"}
+    ingame_items = [item for item in timeline_items if item.get("category") in ingame_categories]
+
+    if not ingame_items:
+        print("  └ [雑談スケジュール投稿] 該当するゲーム内スケジュールがないためスキップ", flush=True)
+        return
+
+    img_path = generate_timeline_image(
+        ingame_items,
+        output_path=INGAME_TIMELINE_IMAGE_PATH,
+        title_prefix="ブルアカ ゲーム内スケジュール",
+    )
+    if not img_path:
+        return
+
+    # 本日締切・開始のピックアップ一言を自動生成
+    today_date = now_jst.date()
+    alerts = []
+    for item in ingame_items:
+        title = item.get("title", "")
+        s_dt = item.get("start_dt")
+        e_dt = item.get("end_dt")
+        ex_dt = item.get("exchange_end_dt")
+
+        if e_dt and e_dt.date() == today_date and e_dt >= now_jst:
+            alerts.append(f"・⏰ 本日 **{e_dt.strftime('%H:%M')}** 終了：『{title}』")
+        elif ex_dt and ex_dt.date() == today_date and ex_dt >= now_jst:
+            alerts.append(f"・🎁 本日 **{ex_dt.strftime('%H:%M')}** 受取期限：『{title}』")
+        elif s_dt and s_dt.date() == today_date:
+            alerts.append(f"・🆕 本日 **{s_dt.strftime('%H:%M')}** 開始：『{title}』")
+
+    mode_label = " [TEST MODE]" if TEST_MODE else ""
+    lines = [
+        f"📅 **本日のゲーム内スケジュール共有**{mode_label}",
+        "先生、おはようございます！現在開催中・開催予定のゲーム内スケジュール一覧です！",
+    ]
+    if alerts:
+        lines.append("\n**【本日の注目・締切ピックアップ】**")
+        lines.extend(alerts)
+
+    payload = {"content": "\n".join(lines)}
+    res = fetch_discord_api(
+        f"channels/{ACTIVE_BA_CHAT_CHANNEL_ID}/messages",
+        method="POST",
+        payload=payload,
+        file_path=img_path,
+    )
+    if res:
+        print(f"  └ [雑談スケジュール投稿成功] 投稿先={ACTIVE_BA_CHAT_CHANNEL_ID}", flush=True)
 
 # =========================================================
 # 4. 誕生日 & Discordデータ収集モジュール
@@ -1316,6 +1371,10 @@ Discordサーバー「足跡の化石」の先生たちに向けて
         "2便目:会話要約",
         models_list=active_models,
     )
+
+    time.sleep(BETWEEN_MESSAGES_SLEEP_SEC)
+
+    post_ingame_schedule_to_chat(timeline_items, now_jst)
 
     print("🎉 すべての処理が正常に完了しました！", flush=True)
 
