@@ -336,15 +336,26 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
 
         title = (row.get("タイトル") or row.get("内容") or "").strip()
         url = (row.get("URL") or "").strip()
-        media = (row.get("媒体") or row.get("カテゴリ") or "").strip()
+        media = (row.get("媒体") or "").strip()
+        category = (row.get("カテゴリ") or "").strip()
         pub_raw = (row.get("取得日時") or row.get("公開日時") or "").strip()
 
         if not title:
             continue
 
         pub_dt = parse_flexible_datetime(pub_raw, is_end=False)
-        is_youtube = ("YouTube" in media or "動画" in media or "youtube.com" in url or "youtu.be" in url)
-        icon = "🎬" if is_youtube else "🐦"
+        is_youtube = ("YouTube" in media or "動画" in category or "youtube.com" in url or "youtu.be" in url)
+
+        if is_youtube:
+            icon = "🎬"
+        elif any(k in category for k in ["グッズ", "フィギュア"]):
+            icon = "🛍️"
+        elif "コラボ" in category:
+            icon = "🎪"
+        elif "公式HP" in media:
+            icon = "📢"
+        else:
+            icon = "🐦"
         date_disp = f" ({pub_dt.strftime('%m/%d %H:%M')})" if pub_dt else ""
 
         if url:
