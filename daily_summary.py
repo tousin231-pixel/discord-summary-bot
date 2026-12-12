@@ -343,13 +343,15 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
             continue
 
         pub_dt = parse_flexible_datetime(pub_raw, is_end=False)
-        icon = "🎬" if ("YouTube" in media or "動画" in media or "youtube.com" in url) else "🐦"
+        is_youtube = ("YouTube" in media or "動画" in media or "youtube.com" in url or "youtu.be" in url)
+        icon = "🎬" if is_youtube else "🐦"
         date_disp = f" ({pub_dt.strftime('%m/%d %H:%M')})" if pub_dt else ""
 
         if url:
-            # タイトル内に [ や ] が含まれるとMarkdownリンクが崩れるため全角にエスケープ
             safe_title = title.replace("[", "［").replace("]", "］")
-            line = f"・{icon} [{safe_title}](<{url}>){date_disp}"
+            # YouTubeはプレビュー表示のため <> を付けず、それ以外は埋め込み抑制のため <> を付ける
+            formatted_url = url if is_youtube else f"<{url}>"
+            line = f"・{icon} [{safe_title}]({formatted_url}){date_disp}"
             picked_news_urls.append(url)
         else:
             line = f"・{icon} {title}{date_disp}"
