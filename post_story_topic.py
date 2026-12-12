@@ -48,7 +48,7 @@ RATE_LIMIT_WAIT_SEC = 20         # 429 RateLimit発生時の待機秒数
 # Discordメッセージ・取得制限設定
 DISCORD_MAX_LENGTH = 1800        # Discordの文字制限（分割サイズ）
 THREAD_MESSAGE_LIMIT = 50        # スレッドメッセージ取得件数上限
-NEWS_PROBABILITY = 0          # 本番時のGoogleニュース枠確率（0.25 = 25%）
+NEWS_PROBABILITY = 0.25          # 本番時のGoogleニュース枠確率（0.25 = 25%）
 TEST_NEWS_PROBABILITY = 0.50     # テスト時のGoogleニュース枠確率
 
 # 待機・スリープ設定 (秒)
