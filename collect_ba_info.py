@@ -40,6 +40,7 @@ GAS_WEBHOOK_TOKEN = (
 
 SHEET_EVENTS = "ブルアカイベント一覧"
 SHEET_NEWS = "ニュース・公式情報"
+GOOGLE_NEWS_TOPIC_RSS_URL = "https://news.google.com/rss/topics/CAAqKAgKIiJDQkFTRXdvTkwyY3ZNVEZ4ZVc0ek56ZGlNaElDYW1Fb0FBUAE?hl=ja&gl=JP&ceid=JP:ja"
 
 HTTP_TIMEOUT = (6.0, 20.0)
 GEMINI_HTTP_TIMEOUT_MS = 240000
@@ -109,6 +110,21 @@ def load_current_events_from_sheet() -> list[dict]:
         return events
     except Exception as e:
         print(f"  ⚠️ [既存シート読込エラー] {e}", flush=True)
+        return []
+
+def load_recent_news_titles(limit: int = 30) -> list[str]:
+    """現在の『ニュース・公式情報』シートの直近タイトルを取得（XとHPの重複防止用）"""
+    encoded_sheet = urllib.parse.quote(SHEET_NEWS)
+    url = f"https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/gviz/tq?tqx=out:csv&sheet={encoded_sheet}"
+    try:
+        res = requests.get(url, timeout=HTTP_TIMEOUT)
+        if res.status_code != 200:
+            return []
+        res.encoding = "utf-8"
+        reader = csv.DictReader(io.StringIO(res.text))
+        titles = [(row.get("タイトル") or "").strip() for row in reader if (row.get("タイトル") or "").strip()]
+        return titles[-limit:]
+    except Exception:
         return []
 
 
@@ -317,28 +333,44 @@ def fetch_official_youtube(limit: int = 8) -> list[dict]:
 
 
 def fetch_google_rss_queries() -> list[dict]:
-    """4. 公式Xポスト & 5. ブルアカ関連ニュース（リアルイベント・コラボ・グッズ等）を取得"""
-    queries = [
-        {"label": "公式Xポスト", "q": "site:x.com/Blue_ArchiveJP"},
+    """4. 公式Xポスト & 5. ブルアカ関連ニュース（素の検索RSS + トピックRSS + 重複除去）"""
+    feeds = [
         {
-            "label": "ブルアカ関連ニュース全般",
-            "q": "(ブルーアーカイブ OR ブルアカ) -site:x.com -コスプレ -攻略",
+            "label": "公式Xポスト",
+            "url": "https://news.google.com/rss/search?q=site%3Ax.com%2FBlue_ArchiveJP&hl=ja&gl=JP&ceid=JP:ja",
+        },
+        {
+            "label": "Googleニュース(ブルーアーカイブ)",
+            "url": f"https://news.google.com/rss/search?q={urllib.parse.quote('ブルーアーカイブ')}&hl=ja&gl=JP&ceid=JP:ja",
+        },
+        {
+            "label": "Googleニュース(ブルアカ)",
+            "url": f"https://news.google.com/rss/search?q={urllib.parse.quote('ブルアカ')}&hl=ja&gl=JP&ceid=JP:ja",
         },
     ]
+
+    if GOOGLE_NEWS_TOPIC_RSS_URL and "ここにトピックIDを貼る" not in GOOGLE_NEWS_TOPIC_RSS_URL:
+        feeds.append({
+            "label": "Googleニューストピック(ブルーアーカイブ)",
+            "url": GOOGLE_NEWS_TOPIC_RSS_URL,
+        })
+
     results = []
+    seen_norm_titles = set()
 
-    for idx, item in enumerate(queries):
+    def _norm_news_title(t: str) -> str:
+        # 末尾の「 - 媒体名」や記号を除いて重複比較用に正規化
+        t = re.sub(r"\s*[-－―|｜]\s*[^-－―|｜]+$", "", t)
+        return re.sub(r"[\s「」『』【】()（）・：:!?！？]", "", t).lower()
+
+    for idx, feed in enumerate(feeds):
         if idx > 0:
-            time.sleep(2.5)
+            time.sleep(1.5)
 
-        rss_url = (
-            f"https://news.google.com/rss/search?q={urllib.parse.quote(item['q'])}"
-            "&hl=ja&gl=JP&ceid=JP:ja"
-        )
         try:
-            res = requests.get(rss_url, headers=BROWSER_HEADERS, timeout=HTTP_TIMEOUT)
+            res = requests.get(feed["url"], headers=BROWSER_HEADERS, timeout=HTTP_TIMEOUT)
             if res.status_code != 200:
-                print(f"  ⚠️ Google RSS HTTP {res.status_code} ({item['label']})", flush=True)
+                print(f"  ⚠️ Google RSS HTTP {res.status_code} ({feed['label']})", flush=True)
                 continue
 
             root = ET.fromstring(res.content)
@@ -347,8 +379,16 @@ def fetch_google_rss_queries() -> list[dict]:
             articles = []
             for el in items[:25]:
                 title = (el.findtext("title") or "").strip()
+                if not title:
+                    continue
+
+                norm_t = _norm_news_title(title)
+                if norm_t in seen_norm_titles:
+                    continue
+                seen_norm_titles.add(norm_t)
+
                 desc_raw = el.findtext("description") or ""
-                desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc_raw)).strip()[:250]
+                desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc_raw)).strip()[:300]
                 link = (el.findtext("link") or "").strip()
                 pub_date = (el.findtext("pubDate") or "").strip()
 
@@ -359,10 +399,10 @@ def fetch_google_rss_queries() -> list[dict]:
                     "pubDate": pub_date,
                 })
 
-            results.append({"category": item["label"], "articles": articles})
-            print(f"  └ [Google RSS取得: {item['label']}] {len(articles)} 件抽出", flush=True)
+            results.append({"category": feed["label"], "articles": articles})
+            print(f"  └ [Google RSS取得: {feed['label']}] {len(articles)} 件抽出（重複除外後）", flush=True)
         except Exception as e:
-            print(f"  ⚠️ Google RSS取得エラー ({item['label']}): {e}", flush=True)
+            print(f"  ⚠️ Google RSS取得エラー ({feed['label']}): {e}", flush=True)
 
     return results
 
@@ -412,7 +452,12 @@ def match_threads_to_events(events: list[dict], threads: list[dict]) -> list[dic
 # 4. Gemini API による情報精査・構造化（新シートスキーマ対応）
 # =========================================================
 
-def refine_with_gemini(raw_data: dict, prev_events: list[dict], now_jst_str: str) -> dict | None:
+def refine_with_gemini(
+    raw_data: dict,
+    prev_events: list[dict],
+    recent_news_titles: list[str],
+    now_jst_str: str,
+) -> dict | None:
     if not GEMINI_API_KEY:
         print("❌ GEMINI_API_KEY が設定されていません。", flush=True)
         return None
@@ -433,6 +478,7 @@ def refine_with_gemini(raw_data: dict, prev_events: list[dict], now_jst_str: str
     )
 
     prev_json_str = json.dumps(prev_events, ensure_ascii=False) if prev_events else "なし（初回実行）"
+    recent_news_str = json.dumps(recent_news_titles, ensure_ascii=False) if recent_news_titles else "なし"
     raw_json_str = json.dumps(raw_data, ensure_ascii=False)
 
     prompt = f"""
@@ -445,29 +491,34 @@ def refine_with_gemini(raw_data: dict, prev_events: list[dict], now_jst_str: str
 
 【精査・抽出ルール】
 1. **events（『ブルアカイベント一覧』シートへ書き込む全スケジュール）**
-  - 既存の `prev_events` にある項目は、終了日時（または受取終了日時）が現在日時【{now_jst_str}】を過ぎていない限り引き継いで残してください。
+  - 既存の `prev_events` にある項目は、終了日時（または受取終了日時）が現在日時【{now_jst_str}】を過ぎていない限り引き継いで残してください（`thread_id` が入っている場合はそのまま引き継ぐ）。
   - `category` は必ず次のいずれかから最も適切なものを1つ選んでください：
-    `イベント` / `募集` / `総力戦` / `大決戦` / `合火演` / `制約解除` / `バトル` / `倍CP` / `メンテ` / `生放送` / `コラボ` / `グッズ` / `その他`
-  - **リアルイベント・コラボ・期間限定グッズの抽出**:
-    - `rss_topics`（コラボ・リアルイベント・グッズ）から、開催期間・発売日・予約締切日が明確なリアルイベント、特設展、ポップアップストア、コラボグッズ販売、フィギュア予約などを抽出し、`コラボ` または `グッズ` として登録してください。
-    - 終了日が未定（発売日のみ判明している場合など）は、`start_dt` に発売日の `00:00` を入れ、`end_dt` は `null`（または判明していれば終了日 `23:59`）にしてください。
+    `イベント` / `募集` / `総力戦` / `大決戦` / `合火演` / `制約解除` / `バトル` / `倍CP` / `メンテ` / `生放送` / `コラボ` / `その他`
+  - **リアルイベント・コラボ・期間限定グッズ/展示の抽出（重要）**:
+    - `rss_topics` から、開催期間や開始日・予約締切日が明確なリアルイベント、特設展、ポップアップストア、コラボグッズ販売、スマートウォッチ/コラボ商品受注などを抽出し、`コラボ` カテゴリとして登録してください。
+    - 終了日が記事から読み取れない場合は `end_dt` を `null` とし、開始日・発売日の `00:00` を `start_dt` に入れてください。
   - **報酬受取期間（`exchange_end_dt`）の抽出（重要）**:
-    （以下そのまま）
+    - ストーリーイベント等で「イベント開催期間」と別に「報酬交換期間」が記載されている場合、`end_dt` にイベント本編の終了日時、`exchange_end_dt` に報酬交換期間の終了日時を入れてください（1行にまとめる）。該当がない場合は `null`。
+  - **デイリーミッション有無（`has_daily`）の判定**:
+    - イベント詳細文（`body_text`）やWikiテキストに「デイリーミッション」の記載があるイベントは `true`、それ以外は `false`。
+  - 日時はすべて `YYYY-MM-DD HH:mm` 形式に統一してください（日単位のコラボ等は開始 `00:00`、終了 `23:59`）。
 
 2. **news（『ニュース・公式情報』シートへ追記する新着トピック）**
-  - `official_news`（公式HP）、`youtube_videos`（YouTube）、`rss_topics`（公式Xポスト、およびコラボ・特設展・グッズ発売・フィギュア予約・一番くじなどのメディア記事）から、直近7日以内の主要トピックを最大20件まで抽出してください。
+  - `official_news`、`youtube_videos`、`rss_topics` から、直近7日以内の主要トピックを**最大30件**まで抽出してください（グッズ・特設展・コラボ・フィギュア・一番くじのメディア記事も漏れなく採用する）。
   - **【重要】公式Xと公式HPの重複統合（公式HP優先）**:
-    - 同じピックアップ募集の告知、同じイベントの紹介、同じメンテナンス告知など、内容が重複しているトピックが「公式X」と「公式HP」の両方にある場合は、**「公式HP」のみを採用し、「公式X」側は重複として除外**してください（「詳しくは公式HPへ」のような誘導ポストも同様）。
+    - 同じピックアップ募集、同じイベント紹介、同じメンテナンス告知などが「公式X」と「公式HP」の両方にある場合は、**「公式HP」のみを採用し、「公式X」側は重複として除外**してください（「詳しくは公式HPへ」のような誘導ポストも同様）。
+    - また、【直近登録済みニュースタイトル一覧】にすでに同一内容の告知が登録されている場合も重複登録しないでください。
   - **【重要】別トピックとして必ず分けて登録するもの**:
     - 同じ生徒やイベントが題材であっても、目的が異なる以下のものは統合せず**別々の行**として登録してください：
       1. 「生徒紹介（立ち絵・プロフィール）」と「生徒紹介・スキル編（動画）」
       2. 「生徒紹介 / イベント告知」と「サイン色紙などのプレゼントキャンペーン」
       3. 「開催予告」と「開催開始（別日に出た場合）」
-  - **ノイズ除外ルール**:
-    - コスプレ写真記事、個人ブログ、攻略サイトの記事、単なる感想記事は除外し、公式発表または信頼できるメディアの一次告知記事のみを残してください。
+  - **【重要】複数メディアの重複統合**:
+    - 同じグッズ・同じフィギュア・同じイベントについて複数のニュースメディアが報じている場合は、**最も情報量が詳しく具体的な1記事のみ**を採用し、他メディアの同内容記事は重複として除外してください。
+    - 個人ブログや単なる攻略サイトの記事は除外してください。
   - **分類ルール**:
     - `media`（媒体）：`公式HP` / `YouTube` / `公式X` / `メディア` のいずれか
-    - `category`（カテゴリ）：`イベント` / `募集` / `メンテ` / `生放送` / `グッズ` / `コラボ` / `フィギュア` / `キャンペーン` / `漫画・動画` / `その他` から最も適切なものを1つ選択
+    - `category`（カテゴリ）：`イベント` / `募集` / `メンテ` / `生放送` / `グッズ` / `コラボ` / `フィギュア` / `キャンペーン` / `漫画・動画` / `コスプレ` / `その他` から最も適切なものを1つ選択
 
 【出力JSONスキーマ】
 {{
@@ -478,22 +529,26 @@ def refine_with_gemini(raw_data: dict, prev_events: list[dict], now_jst_str: str
       "start_dt": "YYYY-MM-DD HH:mm または null",
       "end_dt": "YYYY-MM-DD HH:mm または null",
       "exchange_end_dt": "YYYY-MM-DD HH:mm または null",
-      "has_daily": true
+      "has_daily": true,
+      "thread_id": "既存thread_id または null"
     }}
   ],
   "news": [
     {{
       "fetched_at": "YYYY-MM-DD HH:mm",
       "media": "公式HP | YouTube | 公式X | メディア",
-      "category": "イベント | 募集 | メンテ | 生放送 | グッズ | コラボ | フィギュア | キャンペーン | 漫画・動画 | その他",
+      "category": "イベント | 募集 | メンテ | 生放送 | グッズ | コラボ | フィギュア | キャンペーン | 漫画・動画 | コスプレ | その他",
       "title": "タイトルまたはポスト要約",
       "url": "URL"
     }}
   ]
 }}
 
-【現在のスプレッドシート登録データ】
+【現在のスプレッドシート登録データ（イベント一覧）】
 {prev_json_str}
+
+【直近登録済みニュースタイトル一覧】
+{recent_news_str}
 
 【今回の収集生データ】
 {raw_json_str}
@@ -584,7 +639,8 @@ def main():
     # 1. 現在のスプレッドシート内容を読み込む
     print("[1/4] 現在のスプレッドシートから既存データを取得中...", flush=True)
     prev_events = load_current_events_from_sheet()
-
+    recent_news_titles = load_recent_news_titles(30)
+    
     # 2. 各ソースから最新情報を収集
     print("[2/4] Wiki・公式HP・YouTube・公式X・ニュースRSSから情報収集中...", flush=True)
     raw_data = {
@@ -597,7 +653,7 @@ def main():
 
     # 3. Gemini APIで精査＆構造化
     print("[3/4] Gemini APIによる情報マージ＆精査を実行中...", flush=True)
-    clean_data = refine_with_gemini(raw_data, prev_events, now_jst_str)
+    clean_data = refine_with_gemini(raw_data, prev_events, recent_news_titles, now_jst_str)
     if not clean_data:
         print("❌ Geminiによる精査に失敗したため終了します。", flush=True)
         return
