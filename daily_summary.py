@@ -345,10 +345,15 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
         pub_dt = parse_flexible_datetime(pub_raw, is_end=False)
         icon = "🎬" if ("YouTube" in media or "動画" in media or "youtube.com" in url) else "🐦"
         date_disp = f" ({pub_dt.strftime('%m/%d %H:%M')})" if pub_dt else ""
-        line = f"・{icon} {title}{date_disp}"
+
         if url:
-            line += f"\n  {url}"
+            # タイトル内に [ や ] が含まれるとMarkdownリンクが崩れるため全角にエスケープ
+            safe_title = title.replace("[", "［").replace("]", "］")
+            line = f"・{icon} [{safe_title}](<{url}>){date_disp}"
             picked_news_urls.append(url)
+        else:
+            line = f"・{icon} {title}{date_disp}"
+
         short_topics.append(line)
 
         if len(short_topics) >= 4:
@@ -1163,7 +1168,7 @@ Discordサーバー「足跡の化石」の先生たちに向けて、朝の連�
    ・3つ全てにおいて該当情報が一切ない場合：見出しは立てず省略してください。
    ・1つでも該当情報がある場合：該当する項目の見出しのみを立てて1〜2行で簡潔に記載。
 2. 【新着動画・公式トピックの表示判定】
-   ・該当がある場合のみ「📺 **新着動画・公式トピック**」として簡潔に箇条書き（URLがある場合はそのまま残す）。無い場合は省略。
+   ・該当がある場合のみ「📺 **新着動画・公式トピック**」として入力データの `[タイトル](<URL>)` 形式を崩さずにそのまま箇条書きで出力してください（URLを改行して別行に出したり、`< >` を外したりしないでください）。無い場合は省略。
 
 ■ 出力フォーマット
 📢 **足跡の化石 デイリーサマリー（お知らせ編）**
