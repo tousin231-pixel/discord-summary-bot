@@ -345,7 +345,7 @@ def fetch_google_rss_queries() -> list[dict]:
             items = root.findall(".//item")
 
             articles = []
-            for el in items[:10]:
+            for el in items[:25]:
                 title = (el.findtext("title") or "").strip()
                 desc_raw = el.findtext("description") or ""
                 desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", desc_raw)).strip()[:250]
