@@ -326,22 +326,38 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
         })
 
     # 2. ニュース・公式情報の読み込み（E列「朝刊紹介」が未チェックのものだけを抽出）
-    short_topics = []
-    picked_news_urls = []
+    unposted_rows = []
     news_rows = fetch_sheet_rows(SHEET_NEWS)
     for row in reversed(news_rows):
         already_posted = str(row.get("朝刊紹介") or "").strip().upper() in ("TRUE", "1", "済", "YES")
         if already_posted:
             continue
+        if not (row.get("タイトル") or row.get("内容") or "").strip():
+            continue
+        unposted_rows.append(row)
 
+    def _news_priority(r: dict) -> int:
+        cat = (r.get("カテゴリ") or "").strip()
+        med = (r.get("媒体") or "").strip()
+        if med in ("公式HP", "YouTube", "公式X"):
+            return 1
+        if cat in ("イベント", "コラボ", "グッズ", "フィギュア", "生放送"):
+            return 2
+        if cat == "コスプレ":
+            return 9  # 他に紹介するニュースが無いときだけ枠に入る
+        return 5
+
+    # 新着順（reversed済み）を保ったまま優先度順に安定ソート
+    unposted_rows.sort(key=_news_priority)
+
+    short_topics = []
+    picked_news_urls = []
+    for row in unposted_rows[:5]:
         title = (row.get("タイトル") or row.get("内容") or "").strip()
         url = (row.get("URL") or "").strip()
         media = (row.get("媒体") or "").strip()
         category = (row.get("カテゴリ") or "").strip()
         pub_raw = (row.get("取得日時") or row.get("公開日時") or "").strip()
-
-        if not title:
-            continue
 
         pub_dt = parse_flexible_datetime(pub_raw, is_end=False)
         is_youtube = ("YouTube" in media or "動画" in category or "youtube.com" in url or "youtu.be" in url)
@@ -354,13 +370,15 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
             icon = "🎪"
         elif "公式HP" in media:
             icon = "📢"
+        elif "コスプレ" in category:
+            icon = "📸"
         else:
             icon = "🐦"
+
         date_disp = f" ({pub_dt.strftime('%m/%d %H:%M')})" if pub_dt else ""
 
         if url:
             safe_title = title.replace("[", "［").replace("]", "］")
-            # YouTubeはプレビュー表示のため <> を付けず、それ以外は埋め込み抑制のため <> を付ける
             formatted_url = url if is_youtube else f"<{url}>"
             line = f"・{icon} [{safe_title}]({formatted_url}){date_disp}"
             picked_news_urls.append(url)
