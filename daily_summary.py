@@ -419,7 +419,7 @@ def _load_japanese_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont
 
 
 def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IMAGE_PATH) -> str | None:
-    """開催中・開催予定のイベントスケジュールをガントチャート画像(PNG)として生成する（受取期間の色分け対応）"""
+    """開催中・開催予定のイベントスケジュールをガントチャート画像(PNG)として生成する（2x高画質描画・単発対応）"""
     if not timeline_items:
         return None
 
@@ -439,7 +439,7 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         timeline_items,
         key=lambda item: (
             category_order.get(item.get("category", "その他"), 99),
-            item.get("end_dt") or item.get("exchange_end_dt") or max_dt,
+            item.get("end_dt") or item.get("exchange_end_dt") or item.get("start_dt") or max_dt,
             item.get("start_dt") or max_dt,
         ),
     )
@@ -452,13 +452,21 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     total_days = 21
     window_end_date = window_start_date + timedelta(days=total_days - 1)
 
-    # レイアウト定数
-    width = 1100
-    header_height = 95
-    row_height = 54
-    footer_height = 42
-    left_col_width = 390
-    right_padding = 30
+    # 2倍スーパーサンプリング描画（最後にLANCZOS縮小して文字と線をクッキリさせる）
+    S = 2
+    base_width = 1100
+    base_header_height = 88
+    base_row_height = 48
+    base_footer_height = 38
+    base_left_col_width = 390
+    base_right_padding = 26
+
+    width = base_width * S
+    header_height = base_header_height * S
+    row_height = base_row_height * S
+    footer_height = base_footer_height * S
+    left_col_width = base_left_col_width * S
+    right_padding = base_right_padding * S
     chart_width = width - left_col_width - right_padding
     day_width = chart_width / total_days
 
@@ -474,8 +482,7 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     today_line_color = (235, 64, 52)
     text_dark = (30, 41, 59)
     text_muted = (100, 116, 139)
-
-    exchange_bar_color = (145, 158, 175)  # 報酬受取期間（クールグレー）
+    exchange_bar_color = (145, 158, 175)
 
     category_colors = {
         "イベント": (37, 137, 235),       # シャーレブルー
@@ -490,22 +497,22 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     img = Image.new("RGB", (width, height), bg_color)
     draw = ImageDraw.Draw(img)
 
-    font_title = _load_japanese_font(22, bold=True)
-    font_sub = _load_japanese_font(14, bold=False)
-    font_day = _load_japanese_font(13, bold=True)
-    font_item = _load_japanese_font(15, bold=True)
-    font_badge = _load_japanese_font(12, bold=True)
-    font_bar = _load_japanese_font(13, bold=True)
+    font_title = _load_japanese_font(21 * S, bold=True)
+    font_sub = _load_japanese_font(13 * S, bold=False)
+    font_day = _load_japanese_font(12 * S, bold=True)
+    font_item = _load_japanese_font(14 * S, bold=True)
+    font_badge = _load_japanese_font(11 * S, bold=True)
+    font_bar = _load_japanese_font(12 * S, bold=True)
 
     # 1. ヘッダー背景とタイトル
-    draw.rectangle([0, 0, width, 54], fill=header_bg)
+    draw.rectangle([0, 0, width, 50 * S], fill=header_bg)
     header_title = f"SCHALE SCHEDULE  |  ブルアカ開催スケジュール ({now_jst.strftime('%Y/%m/%d')} 時点)"
-    draw.text((22, 14), header_title, fill=(255, 255, 255), font=font_title)
+    draw.text((20 * S, 13 * S), header_title, fill=(255, 255, 255), font=font_title)
 
     # 2. 日付軸ヘッダー背景
-    draw.rectangle([0, 54, width, header_height], fill=(232, 239, 248))
-    draw.line([0, header_height, width, header_height], fill=(190, 202, 218), width=2)
-    draw.text((22, 66), "コンテンツ / イベント名", fill=text_dark, font=font_day)
+    draw.rectangle([0, 50 * S, width, header_height], fill=(232, 239, 248))
+    draw.line([0, header_height, width, header_height], fill=(190, 202, 218), width=2 * S)
+    draw.text((20 * S, 62 * S), "コンテンツ / イベント名", fill=text_dark, font=font_day)
 
     # 3. 各行の背景（縞模様）とグリッド線
     for idx in range(len(timeline_items)):
@@ -513,7 +520,7 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         y1 = y0 + row_height
         row_bg = row_even_bg if idx % 2 == 0 else row_odd_bg
         draw.rectangle([0, y0, width, y1], fill=row_bg)
-        draw.line([0, y1, width, y1], fill=grid_color, width=1)
+        draw.line([0, y1, width, y1], fill=grid_color, width=1 * S)
 
     # 4. 日付縦グリッド＆週末ハイライト＆日付ラベル
     weekday_names = ["月", "火", "水", "木", "金", "土", "日"]
@@ -523,17 +530,11 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         x1 = x0 + day_width
 
         if cur_date == today_date:
-            draw.rectangle(
-                [x0, header_height, x1, height - footer_height],
-                fill=(255, 243, 242),
-            )
+            draw.rectangle([x0, header_height, x1, height - footer_height], fill=(255, 243, 242))
         elif cur_date.weekday() >= 5:
-            draw.rectangle(
-                [x0, header_height, x1, height - footer_height],
-                fill=weekend_bg,
-            )
+            draw.rectangle([x0, header_height, x1, height - footer_height], fill=weekend_bg)
 
-        draw.line([x0, 54, x0, height - footer_height], fill=grid_color, width=1)
+        draw.line([x0, 50 * S, x0, height - footer_height], fill=grid_color, width=1 * S)
 
         if d_idx % 3 == 0:
             is_today = (cur_date == today_date)
@@ -544,10 +545,10 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
                     (40, 100, 200) if cur_date.weekday() == 5 else text_dark
                 )
             )
-            draw.text((x0 + 4, 58), label, fill=label_color, font=font_day)
-            draw.text((x0 + 7, 74), f"({w_label})", fill=label_color, font=font_sub)
+            draw.text((x0 + 4 * S, 54 * S), label, fill=label_color, font=font_day)
+            draw.text((x0 + 6 * S, 69 * S), f"({w_label})", fill=label_color, font=font_sub)
 
-    draw.line([left_col_width, 54, left_col_width, height - footer_height], fill=(180, 194, 212), width=2)
+    draw.line([left_col_width, 50 * S, left_col_width, height - footer_height], fill=(180, 194, 212), width=2 * S)
 
     # 5. 各イベントのラベルとガントバー描画
     for idx, item in enumerate(timeline_items):
@@ -559,114 +560,121 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
         e_dt = item.get("end_dt")
         ex_dt = item.get("exchange_end_dt")
 
+        # 終了日が未定（None）の場合は、開始日当日の23:59終了として単発バー扱い
+        is_undetermined_end = (e_dt is None)
+        effective_e_dt = e_dt if e_dt is not None else (
+            s_dt.replace(hour=23, minute=59, second=59) if s_dt else now_jst.replace(hour=23, minute=59, second=59)
+        )
+
         bar_color = category_colors.get(cat, category_colors["その他"])
 
-        # カテゴリバッジ（シートの元カテゴリ名があれば優先表示）
+        # カテゴリバッジ
         badge_text = raw_cat[:5] if raw_cat else cat[:5]
-        badge_w = len(badge_text) * 13 + 12
-        draw.rounded_rectangle([14, y0 + 8, 14 + badge_w, y0 + 26], radius=4, fill=bar_color)
-        draw.text((20, y0 + 9), badge_text, fill=(255, 255, 255), font=font_badge)
+        badge_w = (len(badge_text) * 12 + 12) * S
+        draw.rounded_rectangle([14 * S, y0 + 6 * S, 14 * S + badge_w, y0 + 23 * S], radius=4 * S, fill=bar_color)
+        draw.text((20 * S, y0 + 7 * S), badge_text, fill=(255, 255, 255), font=font_badge)
 
-        # 期間テキスト（受取期限がある場合は併記）
+        # 期間テキスト
         s_disp = s_dt.strftime("%m/%d %H:%M") if s_dt else "開催中"
-        e_disp = e_dt.strftime("%m/%d %H:%M") if e_dt else "未定"
+        e_disp = "終了日未定(単発)" if is_undetermined_end else e_dt.strftime("%m/%d %H:%M")
         period_str = f"{s_disp} ～ {e_disp}"
-        if ex_dt and (not e_dt or ex_dt > e_dt):
+        if ex_dt and ex_dt > effective_e_dt:
             period_str += f" (受取～{ex_dt.strftime('%m/%d')})"
-        draw.text((14 + badge_w + 8, y0 + 9), period_str, fill=text_muted, font=font_badge)
+        draw.text((14 * S + badge_w + 8 * S, y0 + 7 * S), period_str, fill=text_muted, font=font_badge)
 
-        # イベント名（25文字超は省略）
-        disp_title = title if len(title) <= 25 else title[:24] + "…"
-        draw.text((14, y0 + 30), disp_title, fill=text_dark, font=font_item)
+        # イベント名（26文字超は省略）
+        disp_title = title if len(title) <= 26 else title[:25] + "…"
+        draw.text((14 * S, y0 + 26 * S), disp_title, fill=text_dark, font=font_item)
 
-        bar_y0 = y0 + 13
-        bar_y1 = y0 + row_height - 13
+        bar_y0 = y0 + 11 * S
+        bar_y1 = y0 + row_height - 11 * S
 
         # (A) メイン開催期間のバー描画
         main_drawn_right_x = None
-        if e_dt is None or e_dt >= now_jst:
+        if effective_e_dt >= now_jst:
             eff_start = s_dt.date() if s_dt else window_start_date
-            eff_end = e_dt.date() if e_dt else window_end_date
+            eff_end = effective_e_dt.date()
 
             draw_start_idx = max(0, (eff_start - window_start_date).days)
             draw_end_idx = min(total_days - 1, (eff_end - window_start_date).days)
 
             if draw_end_idx >= 0 and draw_start_idx < total_days:
-                bx0 = left_col_width + draw_start_idx * day_width + 2
-                bx1 = left_col_width + (draw_end_idx + 1) * day_width - 2
-                if bx1 <= bx0 + 6:
-                    bx1 = bx0 + 10
+                bx0 = left_col_width + draw_start_idx * day_width + 2 * S
+                bx1 = left_col_width + (draw_end_idx + 1) * day_width - 2 * S
+                if bx1 <= bx0 + 6 * S:
+                    bx1 = bx0 + 10 * S
 
-                # 終了間近（残り2日以内）は警告色（赤系）に強調
-                if e_dt and (e_dt - now_jst).total_seconds() <= 48 * 3600:
+                # 終了日確定かつ残り48時間以内のみ警告レッドにする
+                if (not is_undetermined_end) and (effective_e_dt - now_jst).total_seconds() <= 48 * 3600:
                     fill_bar = (225, 45, 57)
                 else:
                     fill_bar = bar_color
 
-                draw.rounded_rectangle([bx0, bar_y0, bx1, bar_y1], radius=6, fill=fill_bar)
+                draw.rounded_rectangle([bx0, bar_y0, bx1, bar_y1], radius=6 * S, fill=fill_bar)
                 main_drawn_right_x = bx1
 
-                # メイン期間の残り日数ラベル
-                if e_dt:
-                    diff = e_dt - now_jst
+                # メイン期間の残り日数ラベル（終了日未定のときは残り日数を出さない）
+                if not is_undetermined_end:
+                    diff = effective_e_dt - now_jst
                     if diff.days >= 1:
                         rem_label = f"あと{diff.days}日"
                     else:
                         rem_label = f"あと{max(1, int(diff.total_seconds() // 3600))}時間"
 
-                    text_w = len(rem_label) * 11
-                    if (bx1 - bx0) > text_w + 10:
-                        draw.text((bx0 + 6, y0 + 18), rem_label, fill=(255, 255, 255), font=font_bar)
-                    elif not (ex_dt and ex_dt > e_dt) and bx1 + text_w + 6 < width - 5:
-                        draw.text((bx1 + 5, y0 + 18), rem_label, fill=fill_bar, font=font_bar)
+                    text_w = len(rem_label) * 11 * S
+                    if (bx1 - bx0) > text_w + 10 * S:
+                        draw.text((bx0 + 6 * S, y0 + 16 * S), rem_label, fill=(255, 255, 255), font=font_bar)
+                    elif not (ex_dt and ex_dt > effective_e_dt) and bx1 + text_w + 6 * S < width - 5 * S:
+                        draw.text((bx1 + 5 * S, y0 + 16 * S), rem_label, fill=fill_bar, font=font_bar)
 
         # (B) 受取終了期間（終了日時 〜 受取終了日時）の別色バー描画
-        if ex_dt and (not e_dt or ex_dt > e_dt) and ex_dt >= now_jst:
-            ex_start_date = e_dt.date() if e_dt else window_start_date
+        if ex_dt and ex_dt > effective_e_dt and ex_dt >= now_jst:
+            ex_start_date = effective_e_dt.date()
             ex_end_date = ex_dt.date()
 
             ex_start_idx = max(0, (ex_start_date - window_start_date).days)
             ex_end_idx = min(total_days - 1, (ex_end_date - window_start_date).days)
 
             if ex_end_idx >= 0 and ex_start_idx < total_days:
-                ex_x0 = left_col_width + ex_start_idx * day_width + 2
+                ex_x0 = left_col_width + ex_start_idx * day_width + 2 * S
                 if main_drawn_right_x is not None:
-                    ex_x0 = max(ex_x0, main_drawn_right_x - 2)
-                ex_x1 = left_col_width + (ex_end_idx + 1) * day_width - 2
-                if ex_x1 <= ex_x0 + 6:
-                    ex_x1 = ex_x0 + 10
+                    ex_x0 = max(ex_x0, main_drawn_right_x - 2 * S)
+                ex_x1 = left_col_width + (ex_end_idx + 1) * day_width - 2 * S
+                if ex_x1 <= ex_x0 + 6 * S:
+                    ex_x1 = ex_x0 + 10 * S
 
-                draw.rounded_rectangle([ex_x0, bar_y0, ex_x1, bar_y1], radius=6, fill=exchange_bar_color)
+                draw.rounded_rectangle([ex_x0, bar_y0, ex_x1, bar_y1], radius=6 * S, fill=exchange_bar_color)
 
-                # メイン期間が既に終了して受取期間のみ残っている場合は「受取あとX日」を表示
-                if e_dt and e_dt < now_jst:
+                if effective_e_dt < now_jst:
                     ex_diff = ex_dt - now_jst
                     ex_rem = f"受取あと{ex_diff.days}日" if ex_diff.days >= 1 else f"受取あと{max(1, int(ex_diff.total_seconds() // 3600))}h"
-                    ex_tw = len(ex_rem) * 11
-                    if (ex_x1 - ex_x0) > ex_tw + 8:
-                        draw.text((ex_x0 + 6, y0 + 18), ex_rem, fill=(255, 255, 255), font=font_bar)
-                    elif ex_x1 + ex_tw + 6 < width - 5:
-                        draw.text((ex_x1 + 5, y0 + 18), ex_rem, fill=exchange_bar_color, font=font_bar)
+                    ex_tw = len(ex_rem) * 11 * S
+                    if (ex_x1 - ex_x0) > ex_tw + 8 * S:
+                        draw.text((ex_x0 + 6 * S, y0 + 16 * S), ex_rem, fill=(255, 255, 255), font=font_bar)
+                    elif ex_x1 + ex_tw + 6 * S < width - 5 * S:
+                        draw.text((ex_x1 + 5 * S, y0 + 16 * S), ex_rem, fill=exchange_bar_color, font=font_bar)
 
     # 6. TODAY（今日）の赤い基準線を最前面に引く
     today_offset = (today_date - window_start_date).days + (now_jst.hour / 24.0)
     if 0 <= today_offset <= total_days:
         tx = left_col_width + today_offset * day_width
-        draw.line([tx, 54, tx, height - footer_height], fill=today_line_color, width=3)
-        draw.rectangle([tx - 24, 38, tx + 24, 54], fill=today_line_color)
-        draw.text((tx - 20, 39), "TODAY", fill=(255, 255, 255), font=font_badge)
+        draw.line([tx, 50 * S, tx, height - footer_height], fill=today_line_color, width=3 * S)
+        draw.rectangle([tx - 24 * S, 35 * S, tx + 24 * S, 50 * S], fill=today_line_color)
+        draw.text((tx - 20 * S, 36 * S), "TODAY", fill=(255, 255, 255), font=font_badge)
 
     # 7. フッター凡例（報酬受取期間を含む）
-    fy = height - footer_height + 12
-    lx = 22
+    fy = height - footer_height + 10 * S
+    lx = 20 * S
     legend_items = list(category_colors.items()) + [("報酬受取", exchange_bar_color)]
     for label, col in legend_items:
-        draw.rectangle([lx, fy + 2, lx + 14, fy + 16], fill=col)
-        draw.text((lx + 20, fy), label, fill=text_muted, font=font_sub)
-        lx += len(label) * 14 + 34
+        draw.rectangle([lx, fy + 2 * S, lx + 13 * S, fy + 15 * S], fill=col)
+        draw.text((lx + 18 * S, fy), label, fill=text_muted, font=font_sub)
+        lx += (len(label) * 13 + 32) * S
 
-    img.save(output_path, "PNG")
-    print(f"  └ [タイムライン画像生成成功] {output_path} ({width}x{height})", flush=True)
+    # 2倍解像度から高品質リサンプリング（LANCZOS）で等倍サイズへ縮小して保存
+    final_img = img.resize((width // S, height // S), Image.Resampling.LANCZOS)
+    final_img.save(output_path, "PNG", optimize=True)
+    print(f"  └ [タイムライン画像生成成功] {output_path} ({width // S}x{height // S})", flush=True)
     return output_path
 
 
