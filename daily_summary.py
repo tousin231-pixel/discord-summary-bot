@@ -460,7 +460,7 @@ def generate_timeline_image(timeline_items: list, output_path: str = TIMELINE_IM
     text_dark = (30, 41, 59)
     text_muted = (100, 116, 139)
 
-    exchange_bar_color = (245, 166, 35)  # 報酬受取期間（アンバーオレンジ）
+    exchange_bar_color = (145, 158, 175)  # 報酬受取期間（クールグレー）
 
     category_colors = {
         "イベント": (37, 137, 235),       # シャーレブルー
