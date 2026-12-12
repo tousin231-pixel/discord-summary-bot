@@ -321,8 +321,8 @@ def fetch_google_rss_queries() -> list[dict]:
     queries = [
         {"label": "公式Xポスト", "q": "site:x.com/Blue_ArchiveJP"},
         {
-            "label": "コラボ・リアルイベント・グッズ",
-            "q": "ブルーアーカイブ (スタンプラリー OR コラボ OR ふぇす OR ポップアップ OR 特設展 OR グッズ OR フィギュア OR 一番くじ)",
+            "label": "ブルアカ関連ニュース全般",
+            "q": "(ブルーアーカイブ OR ブルアカ) -site:x.com -コスプレ -攻略",
         },
     ]
     results = []
