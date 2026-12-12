@@ -387,9 +387,6 @@ def load_schedule_and_news_from_sheet() -> tuple[str, list]:
 
         short_topics.append(line)
 
-        if len(short_topics) >= 4:
-            break
-
     short_text = (
         "\n".join(short_topics)
         if short_topics
