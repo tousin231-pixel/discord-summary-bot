@@ -106,6 +106,8 @@ def load_current_events_from_sheet() -> list[dict]:
                 "exchange_end_dt": (row.get("受取終了日時") or "").strip() or None,
                 "has_daily": str(row.get("デイリー有無") or "").upper() == "TRUE",
                 "thread_id": (row.get("感想スレッドID") or "").strip() or None,
+                "note": (row.get("補足・メモ") or "").strip() or None,
+                "url": (row.get("URL") or "").strip() or None,
             })
         print(f"  └ [既存シート読込成功] 現在 {len(events)} 件のイベントを保持中", flush=True)
         return events
@@ -113,8 +115,9 @@ def load_current_events_from_sheet() -> list[dict]:
         print(f"  ⚠️ [既存シート読込エラー] {e}", flush=True)
         return []
 
-def load_recent_news_titles(limit: int = 30) -> list[str]:
-    """現在の『ニュース・公式情報』シートの直近タイトルを取得（XとHPの重複防止用）"""
+
+def load_recent_news_titles(limit: int = 35) -> list[str]:
+    """現在の『ニュース・公式情報』シートの直近タイトルを取得（重複防止用）"""
     encoded_sheet = urllib.parse.quote(SHEET_NEWS)
     url = f"https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/gviz/tq?tqx=out:csv&sheet={encoded_sheet}"
     try:
@@ -333,20 +336,40 @@ def fetch_official_youtube(limit: int = 8) -> list[dict]:
     return results
 
 
+def _fetch_article_meta_desc(article_url: str) -> str:
+    """期間・予約締切情報が含まれそうな記事ページの meta description を軽く補完取得する"""
+    try:
+        r = requests.get(article_url, headers=BROWSER_HEADERS, timeout=(4.0, 8.0), allow_redirects=True)
+        if r.status_code != 200:
+            return ""
+        r.encoding = r.apparent_encoding or "utf-8"
+        soup = BeautifulSoup(r.text, "html.parser")
+        for attr in [{"name": "description"}, {"property": "og:description"}]:
+            tag = soup.find("meta", attrs=attr)
+            if tag and tag.get("content"):
+                return re.sub(r"\s+", " ", tag["content"]).strip()[:300]
+    except Exception:
+        pass
+    return ""
+
+
 def fetch_google_rss_queries() -> list[dict]:
-    """4. 公式Xポスト & 5. ブルアカ関連ニュース（素の検索RSS + トピックRSS + 重複除去）"""
+    """4. 公式Xポスト & 5. ブルアカ関連ニュース（素の検索RSS + トピックRSS + 重複除去 + 期間補完）"""
     feeds = [
         {
             "label": "公式Xポスト",
             "url": "https://news.google.com/rss/search?q=site%3Ax.com%2FBlue_ArchiveJP&hl=ja&gl=JP&ceid=JP:ja",
+            "limit": 25,
         },
         {
             "label": "Googleニュース(ブルーアーカイブ)",
             "url": f"https://news.google.com/rss/search?q={urllib.parse.quote('ブルーアーカイブ')}&hl=ja&gl=JP&ceid=JP:ja",
+            "limit": 25,
         },
         {
             "label": "Googleニュース(ブルアカ)",
             "url": f"https://news.google.com/rss/search?q={urllib.parse.quote('ブルアカ')}&hl=ja&gl=JP&ceid=JP:ja",
+            "limit": 25,
         },
     ]
 
@@ -354,13 +377,15 @@ def fetch_google_rss_queries() -> list[dict]:
         feeds.append({
             "label": "Googleニューストピック(ブルーアーカイブ)",
             "url": GOOGLE_NEWS_TOPIC_RSS_URL,
+            "limit": 45,
         })
 
     results = []
     seen_norm_titles = set()
+    detail_fetch_count = 0
+    period_keywords = ["特設展", "ポップアップ", "コラボ", "予約", "受注", "開催", "ブース", "スタンプラリー", "グッズ"]
 
     def _norm_news_title(t: str) -> str:
-        # 末尾の「 - 媒体名」や記号を除いて重複比較用に正規化
         t = re.sub(r"\s*[-－―|｜]\s*[^-－―|｜]+$", "", t)
         return re.sub(r"[\s「」『』【】()（）・：:!?！？]", "", t).lower()
 
@@ -378,7 +403,7 @@ def fetch_google_rss_queries() -> list[dict]:
             items = root.findall(".//item")
 
             articles = []
-            for el in items[:25]:
+            for el in items[:feed["limit"]]:
                 title = (el.findtext("title") or "").strip()
                 if not title:
                     continue
@@ -393,6 +418,19 @@ def fetch_google_rss_queries() -> list[dict]:
                 link = (el.findtext("link") or "").strip()
                 pub_date = (el.findtext("pubDate") or "").strip()
 
+                # 公式X以外で期間情報がありそうな記事（最大8件まで）は meta description を補完して終了日を取りやすくする
+                if (
+                    feed["label"] != "公式Xポスト"
+                    and link
+                    and detail_fetch_count < 8
+                    and any(k in title for k in period_keywords)
+                ):
+                    meta_desc = _fetch_article_meta_desc(link)
+                    if meta_desc and meta_desc not in desc:
+                        desc = f"{desc} / {meta_desc}".strip(" /")
+                    detail_fetch_count += 1
+                    time.sleep(0.25)
+
                 articles.append({
                     "title": title,
                     "description": desc,
@@ -406,6 +444,7 @@ def fetch_google_rss_queries() -> list[dict]:
             print(f"  ⚠️ Google RSS取得エラー ({feed['label']}): {e}", flush=True)
 
     return results
+
 
 def fetch_forum_threads() -> list[dict]:
     if not DISCORD_BOT_TOKEN:
@@ -427,9 +466,11 @@ def fetch_forum_threads() -> list[dict]:
     except Exception:
         return []
 
+
 def match_threads_to_events(events: list[dict], threads: list[dict]) -> list[dict]:
     if not threads:
         return events
+
     def _norm(s: str) -> str:
         s = re.sub(r"【[^】]+】|\[[^\]]+\]", "", s)
         return re.sub(r"[\s ・〜～!！?？\-―_（）()「」『』]", "", s).lower()
@@ -492,12 +533,15 @@ def refine_with_gemini(
 
 【精査・抽出ルール】
 1. **events（『ブルアカイベント一覧』シートへ書き込む全スケジュール）**
-  - 既存の `prev_events` にある項目は、終了日時（または受取終了日時）が現在日時【{now_jst_str}】を過ぎていない限り引き継いで残してください（`thread_id` が入っている場合はそのまま引き継ぐ）。
+  - 既存の `prev_events` にある項目は、終了日時（または受取終了日時）が現在日時【{now_jst_str}】を過ぎていない限り引き継いで残してください（`thread_id`、`note`、`url` が入っている場合はそのまま引き継ぐ）。
   - `category` は必ず次のいずれかから最も適切なものを1つ選んでください：
     `イベント` / `募集` / `総力戦` / `大決戦` / `合火演` / `制約解除` / `バトル` / `倍CP` / `メンテ` / `生放送` / `コラボ` / `その他`
   - **リアルイベント・コラボ・期間限定グッズ/展示の抽出（重要）**:
     - `rss_topics` から、開催期間や開始日・予約締切日が明確なリアルイベント、特設展、ポップアップストア、コラボグッズ販売、スマートウォッチ/コラボ商品受注などを抽出し、`コラボ` カテゴリとして登録してください。
-    - 終了日が記事から読み取れない場合は `end_dt` を `null` とし、開始日・発売日の `00:00` を `start_dt` に入れてください。
+    - `description` や `title` に終了日・予約締切日（「12月19日から2027年1月31日まで」「○月○日まで受付」など）が書かれている場合は、必ず `end_dt`（`YYYY-MM-DD 23:59`）に入れてください。本当に終了日が未定・記載なしの場合のみ `null` にしてください。
+  - **URL（`url`）と補足（`note`）の出力**:
+    - `url` には必ずその項目の情報元URL（Wiki URL、公式HP URL、公式X URL、またはニュース記事URL）を入れてください（`null` にしない）。
+    - 開催場所（例：アニメイト秋葉原ANNEX 7F）や簡潔な補足があれば `note` に入れ、特になければ `null`。
   - **報酬受取期間（`exchange_end_dt`）の抽出（重要）**:
     - ストーリーイベント等で「イベント開催期間」と別に「報酬交換期間」が記載されている場合、`end_dt` にイベント本編の終了日時、`exchange_end_dt` に報酬交換期間の終了日時を入れてください（1行にまとめる）。該当がない場合は `null`。
   - **デイリーミッション有無（`has_daily`）の判定**:
@@ -505,7 +549,9 @@ def refine_with_gemini(
   - 日時はすべて `YYYY-MM-DD HH:mm` 形式に統一してください（日単位のコラボ等は開始 `00:00`、終了 `23:59`）。
 
 2. **news（『ニュース・公式情報』シートへ追記する新着トピック）**
-  - `official_news`、`youtube_videos`、`rss_topics` から、直近7日以内の主要トピックを**最大30件**まで抽出してください（グッズ・特設展・コラボ・フィギュア・一番くじのメディア記事も漏れなく採用する）。
+  - `official_news`、`youtube_videos`、`rss_topics` から、直近7日以内の主要トピックを**最大30件**まで抽出してください（グッズ・フィギュア・一番くじ・動画・公式告知など）。
+  - **【重要】`ブルアカイベント一覧` との重複除外**:
+    - 上記 `events` に登録したコラボ・特設展・受注販売・イベントや、すでに【現在のスプレッドシート登録データ（イベント一覧）】に載っているものと同一トピックの記事は、`news` 側には重複登録しないでください。
   - **【重要】公式Xと公式HPの重複統合（公式HP優先）**:
     - 同じピックアップ募集、同じイベント紹介、同じメンテナンス告知などが「公式X」と「公式HP」の両方にある場合は、**「公式HP」のみを採用し、「公式X」側は重複として除外**してください（「詳しくは公式HPへ」のような誘導ポストも同様）。
     - また、【直近登録済みニュースタイトル一覧】にすでに同一内容の告知が登録されている場合も重複登録しないでください。
@@ -515,7 +561,7 @@ def refine_with_gemini(
       2. 「生徒紹介 / イベント告知」と「サイン色紙などのプレゼントキャンペーン」
       3. 「開催予告」と「開催開始（別日に出た場合）」
   - **【重要】複数メディアの重複統合**:
-    - 同じグッズ・同じフィギュア・同じイベントについて複数のニュースメディアが報じている場合は、**最も情報量が詳しく具体的な1記事のみ**を採用し、他メディアの同内容記事は重複として除外してください。
+    - 同じグッズ・同じフィギュアについて複数のニュースメディアが報じている場合は、**最も情報量が詳しく具体的な1記事のみ**を採用し、他メディアの同内容記事は重複として除外してください。
     - 個人ブログや単なる攻略サイトの記事は除外してください。
   - **分類ルール**:
     - `media`（媒体）：`公式HP` / `YouTube` / `公式X` / `メディア` のいずれか
@@ -531,7 +577,9 @@ def refine_with_gemini(
       "end_dt": "YYYY-MM-DD HH:mm または null",
       "exchange_end_dt": "YYYY-MM-DD HH:mm または null",
       "has_daily": true,
-      "thread_id": "既存thread_id または null"
+      "thread_id": "既存thread_id または null",
+      "note": "開催場所や補足メモ または null",
+      "url": "情報元URL"
     }}
   ],
   "news": [
@@ -640,8 +688,8 @@ def main():
     # 1. 現在のスプレッドシート内容を読み込む
     print("[1/4] 現在のスプレッドシートから既存データを取得中...", flush=True)
     prev_events = load_current_events_from_sheet()
-    recent_news_titles = load_recent_news_titles(30)
-    
+    recent_news_titles = load_recent_news_titles(35)
+
     # 2. 各ソースから最新情報を収集
     print("[2/4] Wiki・公式HP・YouTube・公式X・ニュースRSSから情報収集中...", flush=True)
     raw_data = {
