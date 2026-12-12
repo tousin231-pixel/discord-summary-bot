@@ -105,6 +105,7 @@ def load_current_events_from_sheet() -> list[dict]:
                 "end_dt": (row.get("終了日時") or "").strip() or None,
                 "exchange_end_dt": (row.get("受取終了日時") or "").strip() or None,
                 "has_daily": str(row.get("デイリー有無") or "").upper() == "TRUE",
+                "thread_id": (row.get("感想スレッドID") or "").strip() or None,
             })
         print(f"  └ [既存シート読込成功] 現在 {len(events)} 件のイベントを保持中", flush=True)
         return events
